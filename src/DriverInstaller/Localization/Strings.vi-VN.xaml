@@ -36,7 +36,7 @@
     <system:String x:Key="InstallOffline">Cài driver offline</system:String>
     <system:String x:Key="OfflineInstallingAppleUsb">Đang cài driver USB Apple đi kèm…</system:String>
     <system:String x:Key="OfflineAppleUsbRestart">Windows cần khởi động lại để đổi driver USB Apple. Sau khi khởi động lại, bấm Cài driver offline lần nữa.</system:String>
-    <system:String x:Key="OfflineAppleUsbFailed">Windows chưa cài được driver USB Apple (mã {0}).</system:String>
+    <system:String x:Key="OfflineAppleUsbFailed">Windows chưa cài được driver USB Apple (mã {0}). Rút cáp cắm lại, mở khóa iPhone rồi bấm Cài driver offline lần nữa; nếu vẫn báo mã này, khởi động lại Windows rồi thử lại.</system:String>
     <system:String x:Key="OfflineAppleUsbPackageUnavailable">Chưa tìm thấy driver USB Apple mới (appleusb.inf) trên máy. Hãy cài Apple Devices từ Microsoft Store, mở khóa iPhone, cắm lại cáp rồi bấm Cài driver offline lần nữa. Nếu đã cài Apple Devices mà vẫn báo vậy, khởi động lại Windows rồi thử lại.</system:String>
     <system:String x:Key="OfflineApplePackageUnavailable">Windows chưa xác minh được bộ cài Apple hoặc tệp đang thiếu. Kiểm tra AppleMobileDeviceSupport64.msi trong thư mục drivers.</system:String>
     <system:String x:Key="OfflineInstallingFilter">Đang cài bộ lọc USB cho iPhone đã chọn…</system:String>
@@ -52,4 +52,16 @@
     <system:String x:Key="ScanCheckUsbBinding">Windows chưa nhận đúng driver USB của iPhone. Rút cáp, cắm lại rồi quét lại.</system:String>
     <system:String x:Key="ScanReconnect">Rút cáp, cắm lại iPhone rồi quét để kiểm tra bộ lọc.</system:String>
     <system:String x:Key="ScanDeviceCheckFailed">Chưa đọc được thông tin thiết bị. Hãy cắm lại iPhone rồi bấm Quét.</system:String>
+    <system:String x:Key="OfflineAppleUsbNotBound">Windows giữ driver USB hiện tại nên chưa đổi sang driver Apple (mã 259). App sẽ tự chuyển iPhone sang driver USB tổng hợp của Windows rồi cài bộ lọc tiếp.</system:String>
+    <system:String x:Key="OfflineRepairingParent">Đang chuyển iPhone sang driver USB tổng hợp của Windows…</system:String>
+    <system:String x:Key="OfflineParentCompositeMissing">Chưa tìm thấy driver USB tổng hợp của Windows cho iPhone này. Rút cáp cắm lại, mở khóa iPhone rồi bấm Cài driver offline lần nữa; nếu vẫn vậy, khởi động lại Windows rồi thử lại.</system:String>
+    <system:String x:Key="OfflineParentReplug">Đã chuyển driver USB xong. Rút cáp rồi cắm lại iPhone, sau đó bấm Cài driver offline lần nữa để cài bộ lọc.</system:String>
+    <system:String x:Key="OfflineParentNotBoundYet">iPhone chưa nhận driver USB tổng hợp. Rút cáp cắm lại, mở khóa iPhone rồi bấm Cài driver offline lần nữa.</system:String>
+    <system:String x:Key="OfflineClickInstallAgain">Sau đó mở lại app và bấm Cài driver offline lần nữa để cài bộ lọc.</system:String>
+    <system:String x:Key="ParentBindingComplete">Đã chuyển driver USB của iPhone xong và thiết bị khởi động bình thường.</system:String>
+    <system:String x:Key="ParentBindingRestartRequired">Windows đã nhận driver USB mới. Khởi động lại máy rồi kiểm tra lại.</system:String>
+    <system:String x:Key="ParentChangeRejected">Chưa thay đổi gì: trạng thái thiết bị đã khác lúc bắt đầu. Quét lại rồi bấm Cài driver offline lần nữa.</system:String>
+    <system:String x:Key="ParentChangeRolledBack">Chuyển driver USB chưa thành công, app đã khôi phục driver cũ. Rút cáp cắm lại rồi thử lại.</system:String>
+    <system:String x:Key="ParentRollbackRestartRequired">Khởi động lại Windows để khôi phục driver USB cũ, rồi bấm Cài driver offline lần nữa.</system:String>
+    <system:String x:Key="ParentChangeRecoveryNeeded">Chuyển driver USB chưa hoàn tất và chưa xác minh được khôi phục. Rút cáp cắm lại iPhone, quét lại; nếu vẫn lỗi, khởi động lại Windows rồi thử lại.</system:String>
 </ResourceDictionary>

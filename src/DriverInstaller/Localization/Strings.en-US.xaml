@@ -209,9 +209,15 @@
     <system:String x:Key="InstallOffline">Install drivers offline</system:String>
     <system:String x:Key="OfflineInstallingAppleUsb">Installing the bundled Apple USB driver…</system:String>
     <system:String x:Key="OfflineAppleUsbRestart">Windows needs to restart to finish switching the Apple USB driver. Restart Windows, then click Install drivers offline again.</system:String>
-    <system:String x:Key="OfflineAppleUsbFailed">Windows could not install the Apple USB driver (code {0}).</system:String>
+    <system:String x:Key="OfflineAppleUsbFailed">Windows could not install the Apple USB driver (code {0}). Reconnect the cable, unlock the iPhone, then click Install drivers offline again; if the same code appears, restart Windows and retry.</system:String>
     <system:String x:Key="OfflineAppleUsbPackageUnavailable">The current Apple USB driver (appleusb.inf) was not found on this PC. Install Apple Devices from the Microsoft Store, unlock the iPhone, reconnect the cable, then click Install drivers offline again. If Apple Devices is already installed, restart Windows and retry.</system:String>
     <system:String x:Key="OfflineApplePackageUnavailable">Windows could not verify the bundled Apple installer, or the file is missing. Check AppleMobileDeviceSupport64.msi in the drivers folder.</system:String>
+    <system:String x:Key="OfflineAppleUsbNotBound">Windows kept the current USB driver instead of switching to the Apple driver (code 259). The app will switch the iPhone to the Windows composite USB driver and continue with the filter.</system:String>
+    <system:String x:Key="OfflineRepairingParent">Switching the iPhone to the Windows composite USB driver…</system:String>
+    <system:String x:Key="OfflineParentCompositeMissing">The Windows composite USB driver was not found for this iPhone. Reconnect the cable, unlock the iPhone, then click Install drivers offline again; if it persists, restart Windows and retry.</system:String>
+    <system:String x:Key="OfflineParentReplug">The USB driver switch is done. Unplug and reconnect the iPhone, then click Install drivers offline again to install the filter.</system:String>
+    <system:String x:Key="OfflineParentNotBoundYet">The iPhone has not picked up the composite USB driver yet. Reconnect the cable, unlock the iPhone, then click Install drivers offline again.</system:String>
+    <system:String x:Key="OfflineClickInstallAgain">Then reopen the app and click Install drivers offline again to install the filter.</system:String>
     <system:String x:Key="OfflineInstallingFilter">Installing the USB filter for the selected iPhone…</system:String>
     <system:String x:Key="OfflineInstallReady">The drivers are ready.</system:String>
     <system:String x:Key="OfflineInstallBusy">Another driver installation is running. Try again when it finishes.</system:String>

@@ -12,7 +12,12 @@ internal sealed record AppleSupportInstallResult(
     bool Success,
     bool RequiresStoreInteraction,
     string Message,
-    bool RequiresRestart = false);
+    bool RequiresRestart = false,
+    // pnputil exit 259 (ERROR_NO_MORE_ITEMS): the package staged but Windows
+    // ranked the current parent driver higher, so nothing was bound. Not a
+    // hard failure: the caller may continue with parent-driver repair.
+    bool DriverNotBound = false,
+    bool UserCancelled = false);
 
 internal enum ServiceStartOutcome
 {
@@ -103,9 +108,21 @@ internal sealed class AppleSupportInstaller(DeviceCatalog catalog)
                 ["/add-driver", Path.Combine(directory, "appleusb.inf"), "/install"],
                 TimeSpan.FromMinutes(2), operationId, "pnputil-apple-usb");
             if (IsUserCancellation(result.ExitCode))
-                return new(false, false, DriverLocalization.Get("UacCancelled"));
+                return new(false, false, DriverLocalization.Get("UacCancelled"), UserCancelled: true);
             if (IsRestartRequired(result.ExitCode))
                 return new(true, false, DriverLocalization.Get("OfflineAppleUsbRestart"), RequiresRestart: true);
+            if (result.ExitCode == 259)
+            {
+                // ERROR_NO_MORE_ITEMS: no device matched the supplied driver,
+                // or the device already uses a better/newer driver than the
+                // one specified (Microsoft PnPUtil return values). The
+                // appleusb.inf package is staged; binding the composite
+                // parent is left to the caller's ParentRepair step.
+                DriverLogger.WriteWarning("apple-support", "offline_usb_driver_not_bound",
+                    ("operation", operationId), ("exit_code", result.ExitCode));
+                return new(true, false, DriverLocalization.Get("OfflineAppleUsbNotBound"),
+                    DriverNotBound: true);
+            }
             return result.ExitCode == 0 ? new(true, false, string.Empty) :
                 new(false, false, DriverLocalization.Format("OfflineAppleUsbFailed", result.ExitCode));
         }

@@ -93,8 +93,17 @@ internal static class FirstRunDriverHost
                  !string.Equals(support.UsbDriverInf, "appleusb.inf", StringComparison.OrdinalIgnoreCase))))
             {
                 var usb = await new AppleSupportInstaller(catalog).InstallOfflineUsbDriverAsync(progress);
-                if (!usb.Success || usb.RequiresRestart)
-                { Report(usb.RequiresRestart ? "Restart" : "AppleFailed", detail: usb.Message); return 1; }
+                if (usb.RequiresRestart) { Report("Restart", detail: usb.Message); return 1; }
+                if (usb.UserCancelled) { Report("AppleFailed", detail: usb.Message); return 1; }
+                // With a present device, a pnputil no-bind (259) or a missing
+                // appleusb.inf package is not terminal: ParentRepair below
+                // binds the Windows composite parent (usbccgp) directly.
+                // Without a device there is nothing to repair, so keep the
+                // hard failure there.
+                if (!usb.Success && device is null)
+                { Report("AppleFailed", detail: usb.Message); return 1; }
+                if (usb.DriverNotBound || !usb.Success)
+                    Report("Apple", detail: usb.Message);
                 cancel.Token.ThrowIfCancellationRequested();
                 support = await Task.Run(() => catalog.InspectAppleSupport());
             }
@@ -111,7 +120,51 @@ internal static class FirstRunDriverHost
             Report("ReDetection");
             device = await Task.Run(Find);
             if (device is null) { Report("Disconnected"); return 1; }
-            if (offline && (!device.IsCaptureParent || !device.IsHealthy))
+            if (offline && !device.IsCaptureParent)
+            {
+                if (!device.IsHealthy) { Report("Reconnect"); return 1; }
+                // pnputil could not bind appleusb.inf over the current parent
+                // (exit 259) or no package was available. Rebind this exact
+                // device to the Windows composite parent through the existing
+                // ParentRepair boundary (consent fingerprint, elevation,
+                // snapshot/rollback). The user already clicked Install
+                // drivers offline and approves the UAC prompt for this step.
+                Report("Usb", detail: DriverLocalization.Get("OfflineRepairingParent"));
+                ParentDriverChoice? composite;
+                try
+                {
+                    composite = await Task.Run(() =>
+                        ParentDriverNative.Enumerate(device.InstanceId)
+                            .FirstOrDefault(choice => choice.IsComposite));
+                }
+                catch (Exception error)
+                {
+                    DriverLogger.WriteException("first-run", "parent_choice_enumeration_failed", error);
+                    composite = null;
+                }
+                if (composite is null)
+                { Report("DriverFailed", detail: DriverLocalization.Get("OfflineParentCompositeMissing")); return 1; }
+                cancel.Token.ThrowIfCancellationRequested();
+                var repair = new DriverOperationClient();
+                repair.StatusChanged += message => Report("Usb", detail: message);
+                var consent = ParentDriverConsent.Create(device, ParentDriverAction.Bind, composite);
+                var repaired = await repair.RunAsync(DriverOperationKind.ParentRepair, device,
+                    consent, cancel.Token);
+                if (repaired.RequiresRestart)
+                { Report("Restart", detail: repaired.Message + " " +
+                    DriverLocalization.Get("OfflineClickInstallAgain")); return 1; }
+                if (!repaired.Success)
+                { Report("DriverFailed", detail: repaired.Message); return 1; }
+                if (repaired.RequiresReplug)
+                { Report("Replug", detail: DriverLocalization.Get("OfflineParentReplug")); return 0; }
+                cancel.Token.ThrowIfCancellationRequested();
+                device = await Task.Run(Find);
+                if (device is null)
+                { Report("Replug", detail: DriverLocalization.Get("OfflineParentReplug")); return 0; }
+                if (!device.IsCaptureParent || !device.IsHealthy)
+                { Report("Reconnect", detail: DriverLocalization.Get("OfflineParentNotBoundYet")); return 1; }
+            }
+            if (offline && !device.IsHealthy)
             { Report("Reconnect"); return 1; }
             stack = await Task.Run(catalog.InspectLibUsbStack);
             cancel.Token.ThrowIfCancellationRequested();
