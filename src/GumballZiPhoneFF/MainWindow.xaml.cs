@@ -45,6 +45,7 @@ public partial class MainWindow : Window
     private bool _closing;
     private bool _canClose;
     private bool _fullscreen;
+    private bool _loggedFirstFrame;
     private WindowState _previousWindowState;
     private DriverWindow? _driverWindow;
 
@@ -64,6 +65,9 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        AppLog.Write("app-start",
+            $"GumballZ iPhone FF v{GetType().Assembly.GetName().Version} log={AppLog.CurrentLogPath} " +
+            $"driver_log={IPhoneMirror.DriverInstaller.Services.DriverLogger.Path}");
         _engine = new KeymapEngine(_profile, _bridge);
         InitializeComponent();
         SensitivitySlider.Value = _profile.MouseSensitivity;
@@ -72,8 +76,11 @@ public partial class MainWindow : Window
             .FirstOrDefault(item => (string)item.Tag == _profile.CoordinateTransform)
             ?? TransformCombo.Items[0];
         if (!string.IsNullOrWhiteSpace(DiscordUrl)) DiscordButton.Visibility = Visibility.Visible;
-        _bridge.StatusChanged += message => Dispatcher.Invoke(() =>
-            TouchStatus.Text = "Chạm: " + message);
+        _bridge.StatusChanged += message =>
+        {
+            AppLog.Write("bridge", message);
+            Dispatcher.Invoke(() => TouchStatus.Text = "Chạm: " + message);
+        };
         _uiReady = true;
         _bridge.ReadyChanged += ready => Dispatcher.Invoke(() =>
         {
@@ -125,6 +132,7 @@ public partial class MainWindow : Window
 
     private async Task DisconnectAsync()
     {
+        AppLog.Write("capture-disconnect", "user requested");
         SetMouseLocked(false);
         _engine.ReleaseAll();
         _bridge.Stop();
@@ -159,7 +167,10 @@ public partial class MainWindow : Window
         }
         catch (Exception error)
         {
-            if (!_closing) ShowIdle("Có lỗi khi chiếu", error.Message);
+            AppLog.Write("error", error.Message);
+            if (!_closing)
+                ShowIdle("Có lỗi khi chiếu",
+                    error.Message + "\nBấm \"Mở log\" ở thanh trạng thái dưới cùng để lấy file log gửi hỗ trợ.");
         }
         finally
         {
@@ -179,7 +190,8 @@ public partial class MainWindow : Window
         {
             var result = await Task.Run(NativeCore.im_initialize);
             if (result != 0)
-                throw new InvalidOperationException($"Không khởi tạo được bộ chiếu USB (mã {result}).");
+                throw NativeCore.Error("Không khởi tạo được bộ chiếu USB", result);
+            AppLog.Write("core-init", "im_initialize ok");
             _initialized = true;
         }
 
@@ -189,6 +201,10 @@ public partial class MainWindow : Window
             .Where(device => device.UsbConnected != 0 && !string.IsNullOrWhiteSpace(device.Udid))
             .Select(device => new Device(device.Udid, string.IsNullOrWhiteSpace(device.Name) ? "iPhone" : device.Name))
             .ToArray();
+        AppLog.Write("devices",
+            $"found={devices.Length} ids=[{string.Join(", ", devices.Select(d => AppLog.MaskId(d.Id)))}] " +
+            $"physical_usb={environment.PhysicalAppleUsbDevices} libusb_devices={environment.LibusbAppleDevices} " +
+            $"apple_service_running={environment.AppleMobileDeviceServiceRunning} diag={environment.Diagnostic}");
         Devices.ItemsSource = devices;
         Devices.SelectedItem = devices.FirstOrDefault(device => device.Id == selection) ?? devices.FirstOrDefault();
 
@@ -231,6 +247,8 @@ public partial class MainWindow : Window
 
     private async Task StartCaptureAsync(Device device)
     {
+        AppLog.Write("capture-start", $"device={AppLog.MaskId(device.Id)} name={device.DisplayName}");
+        _loggedFirstFrame = false;
         EmptyState.Visibility = Visibility.Collapsed;
         Preview.Visibility = Visibility.Visible;
         var preview = Preview.Handle;
@@ -244,7 +262,9 @@ public partial class MainWindow : Window
             throw;
         }
         _previewWindow = preview;
+        AppLog.Write("capture-session", $"session={_session} device={AppLog.MaskId(device.Id)}");
         if (!_closing) _timer.Start();
+        AppLog.Write("bridge-start", $"device={AppLog.MaskId(device.Id)}");
         _bridge.Start(device.Id);
     }
 
@@ -252,18 +272,22 @@ public partial class MainWindow : Window
     {
         var options = NativeCore.CreateUsbCaptureOptions();
         var result = NativeCore.im_usb_viewer_session_create(id, ref options, out var session);
-        if (result != 0 || session == 0)
-            throw new InvalidOperationException(
-                $"Không mở được phiên USB (mã {result}). Kiểm tra cáp, mở khóa iPhone và bấm nút bánh răng để kiểm tra driver.");
+        if (result != 0)
+            // Đọc im_last_error NGAY trong Error(), trước mọi native call khác.
+            throw NativeCore.Error(
+                "Không mở được phiên USB. Kiểm tra cáp, mở khóa iPhone và bấm nút bánh răng để kiểm tra driver",
+                result);
+        if (session == 0)
+            throw new InvalidOperationException("Không mở được phiên USB (core không trả về phiên).");
 
         try
         {
             result = NativeCore.im_session_attach_preview(session, preview);
             if (result != 0)
-                throw new InvalidOperationException($"Không gắn được vùng xem D3D11 (mã {result}).");
+                throw NativeCore.Error("Không gắn được vùng xem D3D11", result);
             result = NativeCore.im_session_set_preview_max_fps(session, preview, 0);
             if (result != 0)
-                throw new InvalidOperationException($"Không đặt được chế độ hiển thị D3D11 (mã {result}).");
+                throw NativeCore.Error("Không đặt được chế độ hiển thị D3D11", result);
             return session;
         }
         catch
@@ -294,8 +318,14 @@ public partial class MainWindow : Window
                         "Kiểm tra cáp và bấm nút bánh răng để kiểm tra trạng thái USB.",
                     CaptureFailureKind.NoVideoFrames or CaptureFailureKind.Timeout =>
                         "Mở khóa iPhone rồi bấm Bắt đầu để thử lại.",
-                    _ => $"Bấm Bắt đầu để thử lại. Mã chẩn đoán: {capture.ErrorCode}."
+                    _ => "Bấm Bắt đầu để thử lại."
                 };
+                var detail = $"kind={capture.FailureKind} stage={capture.FailureStage} " +
+                             $"code={capture.ErrorCode} message={capture.Message}";
+                AppLog.Write("capture-ended", detail);
+                if (!string.IsNullOrWhiteSpace(capture.Message))
+                    instructions += $"\nChi tiết: {capture.Message.Trim()}";
+                instructions += $"\nMã chẩn đoán: {capture.ErrorCode} ({capture.FailureKind}/{capture.FailureStage}).";
                 Run(() => RecoverAsync("Phiên chiếu đã kết thúc", instructions));
                 return;
             }
@@ -303,7 +333,11 @@ public partial class MainWindow : Window
             var presented = NativeCore.im_session_preview_has_presented_video(_session, _previewWindow);
             if (presented < 0)
             {
-                Run(() => RecoverAsync("Đã mất vùng hiển thị", "Bấm Bắt đầu để mở phiên mới."));
+                var detail = NativeCore.LastError();
+                AppLog.Write("preview-lost", $"code={presented} detail={detail}");
+                var text = $"Bấm Bắt đầu để mở phiên mới (mã {presented}).";
+                if (!string.IsNullOrWhiteSpace(detail)) text += $"\nChi tiết: {detail}";
+                Run(() => RecoverAsync("Đã mất vùng hiển thị", text));
                 return;
             }
 
@@ -313,6 +347,12 @@ public partial class MainWindow : Window
                 _frameHeight = capture.Height;
                 if (Devices.SelectedItem is Device device) device.SetResolution(capture.Width, capture.Height);
                 Metrics.Text = $"FPS {capture.Fps:F0}";
+                if (!_loggedFirstFrame)
+                {
+                    _loggedFirstFrame = true;
+                    AppLog.Write("capture-streaming",
+                        $"{capture.Width}x{capture.Height} fps={capture.Fps:F1} frames={capture.VideoFrames}");
+                }
             }
         }
         catch (Exception error)
@@ -323,6 +363,7 @@ public partial class MainWindow : Window
 
     private async Task RecoverAsync(string title, string detail, bool disconnected = false)
     {
+        AppLog.Write("capture-recover", $"{title}: {detail}");
         SetMouseLocked(false);
         _engine.ReleaseAll();
         _bridge.Stop();
@@ -353,7 +394,14 @@ public partial class MainWindow : Window
             try
             {
                 NativeCore.im_session_detach_preview(session, preview);
-                return NativeCore.im_session_stop(session);
+                var stopResult = NativeCore.im_session_stop(session);
+                if (stopResult != 0)
+                    // Đọc chi tiết trước im_session_destroy ở finally.
+                    AppLog.Write("session-stop-error",
+                        $"code={stopResult} detail={NativeCore.LastError()}");
+                else
+                    AppLog.Write("session-stop", $"session={session} ok");
+                return stopResult;
             }
             finally
             {
@@ -458,6 +506,7 @@ public partial class MainWindow : Window
         e.Cancel = true;
         if (_closing || _driverWindow is { IsBusy: true }) return;
         _closing = true;
+        AppLog.Write("app-exit", "window closing");
         SetMouseLocked(false);
         _engine.ReleaseAll();
         _bridge.Stop();
@@ -496,7 +545,14 @@ public partial class MainWindow : Window
     private void Touch_Click(object sender, RoutedEventArgs e)
     {
         var udid = (Devices.SelectedItem as Device)?.Id;
+        AppLog.Write("bridge-start", $"manual device={AppLog.MaskId(udid)}");
         _bridge.Start(udid);
+    }
+
+    private void OpenLog_Click(object sender, RoutedEventArgs e)
+    {
+        AppLog.Write("log-open", AppLog.CurrentLogPath);
+        AppLog.OpenLogFolder();
     }
 
     private void Keymap_Click(object sender, RoutedEventArgs e)

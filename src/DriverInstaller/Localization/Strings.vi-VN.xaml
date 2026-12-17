@@ -43,6 +43,7 @@
     <system:String x:Key="OfflineInstallReady">Driver đã sẵn sàng.</system:String>
     <system:String x:Key="OfflineInstallBusy">Đang có một lượt cài driver khác. Thử lại khi lượt đó hoàn tất.</system:String>
     <system:String x:Key="OfflineInstallFailed">Cài driver chưa hoàn tất. Xem kết quả quét rồi thử lại.</system:String>
+    <system:String x:Key="OfflineFilterNotVerified">Đã chạy cài bộ lọc nhưng Windows chưa ghi nhận bộ lọc USB cho iPhone này. Rút cáp cắm lại, bấm Quét, rồi bấm Cài driver offline lần nữa. Nếu vẫn vậy, bấm Mở log ở app chính và gửi file log để kiểm tra.</system:String>
     <system:String x:Key="AppleSupportInstallingCompatibility">Đang cài dịch vụ kết nối iPhone của Apple…</system:String>
     <system:String x:Key="AppleSupportVerifying">Đang xác minh driver và dịch vụ kết nối iPhone của Apple…</system:String>
     <system:String x:Key="AppleSupportStartingService">Đang khởi động dịch vụ kết nối iPhone…</system:String>

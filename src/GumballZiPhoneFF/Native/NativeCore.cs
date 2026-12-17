@@ -187,6 +187,43 @@ internal static class NativeCore
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     public static extern void im_session_destroy(ulong handle);
 
+    // const wchar_t* — bộ nhớ do core sở hữu, không được giải phóng.
+    // Trả về IntPtr rồi tự đọc bằng PtrToStringUni để null-safe.
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern nint im_last_error();
+
+    /// <summary>
+    /// Chi tiết lỗi native gần nhất (im_last_error). PHẢI đọc ngay sau call
+    /// thất bại, trước bất kỳ native call nào khác — call sau có thể ghi đè.
+    /// Trả chuỗi rỗng nếu core không có chi tiết.
+    /// </summary>
+    public static string LastError()
+    {
+        try
+        {
+            var ptr = im_last_error();
+            return ptr == 0 ? string.Empty : Marshal.PtrToStringUni(ptr)?.Trim() ?? string.Empty;
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// Dựng exception tiếng Việt kèm mã + chi tiết im_last_error().
+    /// Đọc chi tiết ngay tại đây nên caller phải gọi ngay sau call lỗi,
+    /// trước mọi native call khác (kể cả im_session_destroy dọn dẹp).
+    /// </summary>
+    public static InvalidOperationException Error(string message, int code)
+    {
+        var detail = LastError();
+        var text = $"{message} (mã {code}).";
+        if (!string.IsNullOrWhiteSpace(detail))
+            text += $"\nChi tiết: {detail}";
+        return new InvalidOperationException(text);
+    }
+
     public static EnvironmentInfo ReadEnvironment()
     {
         var env = new EnvironmentInfo
@@ -199,7 +236,7 @@ internal static class NativeCore
         int res = im_get_environment(ref env);
         if (res != 0)
         {
-            throw new InvalidOperationException($"Không đọc được trạng thái USB (mã {res}).");
+            throw Error("Không đọc được trạng thái USB", res);
         }
         return env;
     }
@@ -210,7 +247,7 @@ internal static class NativeCore
         int res = im_refresh_devices_ex(null, ref count, 1);
         if (res != 0)
         {
-            throw new InvalidOperationException($"Không dò được iPhone qua USB (mã {res}).");
+            throw Error("Không dò được iPhone qua USB", res);
         }
         if (count == 0)
         {
@@ -221,7 +258,7 @@ internal static class NativeCore
         res = im_refresh_devices_ex(devices, ref count, 1);
         if (res != 0)
         {
-            throw new InvalidOperationException($"Không đọc được danh sách iPhone (mã {res}).");
+            throw Error("Không đọc được danh sách iPhone", res);
         }
 
         if (count < devices.Length)
@@ -237,7 +274,7 @@ internal static class NativeCore
         var status = new CaptureStatus { StructSize = (uint)Marshal.SizeOf<CaptureStatus>() };
         var result = im_session_get_status(handle, ref status);
         if (result != 0)
-            throw new InvalidOperationException($"Không đọc được trạng thái phiên chiếu (mã {result}).");
+            throw Error("Không đọc được trạng thái phiên chiếu", result);
         return status;
     }
 

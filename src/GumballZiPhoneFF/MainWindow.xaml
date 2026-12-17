@@ -268,6 +268,10 @@
                     <TextBlock x:Name="Metrics" FontSize="13" FontWeight="Bold"
                                Foreground="{StaticResource AccentBrush}" />
                 </Border>
+                <Button x:Name="OpenLogButton" Content="Mở log" Click="OpenLog_Click"
+                        DockPanel.Dock="Right" MinHeight="28" Padding="12,3"
+                        Margin="12,0,0,0" VerticalAlignment="Center"
+                        ToolTip="Mở thư mục log để gửi file khi gặp lỗi" />
                 <TextBlock x:Name="TouchStatus" FontSize="13" Foreground="#B4C0D2"
                            VerticalAlignment="Center"
                            TextWrapping="Wrap" Text="Chạm: chưa kết nối." />

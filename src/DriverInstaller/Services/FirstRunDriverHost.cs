@@ -34,6 +34,22 @@ internal static class FirstRunDriverHost
                 try { writer.WriteLine(JsonSerializer.Serialize(new { Stage = stage, Success = success, Detail = detail, Devices = devices, Environment = environment })); }
                 catch (IOException) { cancel.Cancel(); }
         }
+        // Chẩn đoán đường cài bộ lọc: ghi trạng thái thiết bị/stack ở mỗi
+        // stage vào driver-ui.log (serial đã che thành fingerprint).
+        void LogState(string stage, AppleDeviceRecord? dev,
+            AppleSupportStatus? support = null, LibUsbStackStatus? stack = null) =>
+            DriverLogger.WriteEvent("first-run", "offline_state",
+                ("stage", stage),
+                ("device", dev is null ? "none" : DriverLogger.DeviceFingerprint(dev.Serial)),
+                ("present", dev?.IsPresent), ("service", dev?.Service),
+                ("capture_parent", dev?.IsCaptureParent), ("healthy", dev?.IsHealthy),
+                ("problem", dev?.ProblemCode), ("filter", dev?.HasLibUsb0Filter),
+                ("upper_filters", dev is null ? null : string.Join(",", dev.UpperFilters)),
+                ("driver_inf", dev?.DriverInf),
+                ("support_ready", support?.Ready), ("usb_driver_inf", support?.UsbDriverInf),
+                ("stack_installed", stack?.ServiceInstalled),
+                ("stack_files_match", stack?.FilesMatch),
+                ("stack_running", stack?.ServiceRunning));
         try
         {
             using var operationGate = new Semaphore(1, 1, @"Local\iPhoneMirror.FirstRunDriver");
@@ -74,6 +90,7 @@ internal static class FirstRunDriverHost
             { Report("Disconnected"); return 1; }
             var support = await Task.Run(() => catalog.InspectAppleSupport());
             var stack = await Task.Run(catalog.InspectLibUsbStack);
+            if (offline) LogState("start", device, support, stack);
             cancel.Token.ThrowIfCancellationRequested();
             if (args[2] == "inspect")
             {
@@ -93,6 +110,10 @@ internal static class FirstRunDriverHost
                  !string.Equals(support.UsbDriverInf, "appleusb.inf", StringComparison.OrdinalIgnoreCase))))
             {
                 var usb = await new AppleSupportInstaller(catalog).InstallOfflineUsbDriverAsync(progress);
+                DriverLogger.WriteEvent("first-run", "offline_apple_usb_result",
+                    ("success", usb.Success), ("driver_not_bound", usb.DriverNotBound),
+                    ("user_cancelled", usb.UserCancelled),
+                    ("requires_restart", usb.RequiresRestart), ("message", usb.Message));
                 if (usb.RequiresRestart) { Report("Restart", detail: usb.Message); return 1; }
                 if (usb.UserCancelled) { Report("AppleFailed", detail: usb.Message); return 1; }
                 // With a present device, a pnputil no-bind (259) or a missing
@@ -119,6 +140,7 @@ internal static class FirstRunDriverHost
             cancel.Token.ThrowIfCancellationRequested();
             Report("ReDetection");
             device = await Task.Run(Find);
+            if (offline) LogState("after_apple_phase", device, support, stack);
             if (device is null) { Report("Disconnected"); return 1; }
             if (offline && !device.IsCaptureParent)
             {
@@ -142,6 +164,9 @@ internal static class FirstRunDriverHost
                     DriverLogger.WriteException("first-run", "parent_choice_enumeration_failed", error);
                     composite = null;
                 }
+                DriverLogger.WriteEvent("first-run", "offline_parent_choice",
+                    ("found", composite is not null), ("inf", composite?.InfPath),
+                    ("section", composite?.Section));
                 if (composite is null)
                 { Report("DriverFailed", detail: DriverLocalization.Get("OfflineParentCompositeMissing")); return 1; }
                 cancel.Token.ThrowIfCancellationRequested();
@@ -150,6 +175,10 @@ internal static class FirstRunDriverHost
                 var consent = ParentDriverConsent.Create(device, ParentDriverAction.Bind, composite);
                 var repaired = await repair.RunAsync(DriverOperationKind.ParentRepair, device,
                     consent, cancel.Token);
+                DriverLogger.WriteEvent("first-run", "offline_parent_repair_result",
+                    ("success", repaired.Success), ("requires_replug", repaired.RequiresReplug),
+                    ("requires_restart", repaired.RequiresRestart),
+                    ("message", repaired.Message));
                 if (repaired.RequiresRestart)
                 { Report("Restart", detail: repaired.Message + " " +
                     DriverLocalization.Get("OfflineClickInstallAgain")); return 1; }
@@ -157,8 +186,19 @@ internal static class FirstRunDriverHost
                 { Report("DriverFailed", detail: repaired.Message); return 1; }
                 if (repaired.RequiresReplug)
                 { Report("Replug", detail: DriverLocalization.Get("OfflineParentReplug")); return 0; }
-                cancel.Token.ThrowIfCancellationRequested();
-                device = await Task.Run(Find);
+                // ParentRepair bind xong thiết bị thường re-enumerate vài
+                // giây; chờ tối đa 20s để cài bộ lọc luôn trong cùng lượt
+                // bấm thay vì bắt user rút/cắm + bấm lại (dễ hiểu nhầm là
+                // đã cài xong mà bộ lọc vẫn thiếu).
+                var waitDeadline = DateTime.UtcNow.AddSeconds(20);
+                do
+                {
+                    cancel.Token.ThrowIfCancellationRequested();
+                    device = await Task.Run(Find);
+                    if (device is { IsCaptureParent: true, IsHealthy: true }) break;
+                    await Task.Delay(500, cancel.Token);
+                } while (DateTime.UtcNow < waitDeadline);
+                LogState("after_parent_repair_wait", device, support, stack);
                 if (device is null)
                 { Report("Replug", detail: DriverLocalization.Get("OfflineParentReplug")); return 0; }
                 if (!device.IsCaptureParent || !device.IsHealthy)
@@ -167,17 +207,42 @@ internal static class FirstRunDriverHost
             if (offline && !device.IsHealthy)
             { Report("Reconnect"); return 1; }
             stack = await Task.Run(catalog.InspectLibUsbStack);
+            if (offline) LogState("before_filter_install", device, support, stack);
             cancel.Token.ThrowIfCancellationRequested();
             if (!device.HasLibUsb0Filter || !device.IsHealthy || !stack.FilesMatch || !stack.ServiceRunning)
             {
                 Report("Usb");
                 var operation = new DriverOperationClient();
                 operation.StatusChanged += message => Report("Usb", detail: message);
-                var result = await operation.RunAsync(device.HasLibUsb0Filter ? DriverOperationKind.Repair :
-                    DriverOperationKind.Install, device, cancellationToken: cancel.Token);
+                var kind = device.HasLibUsb0Filter ? DriverOperationKind.Repair :
+                    DriverOperationKind.Install;
+                DriverLogger.WriteEvent("first-run", "offline_filter_install_start",
+                    ("kind", kind), ("filter_before", device.HasLibUsb0Filter));
+                var result = await operation.RunAsync(kind, device,
+                    cancellationToken: cancel.Token);
+                DriverLogger.WriteEvent("first-run", "offline_filter_install_result",
+                    ("kind", kind), ("success", result.Success),
+                    ("requires_replug", result.RequiresReplug),
+                    ("requires_restart", result.RequiresRestart),
+                    ("message", result.Message));
                 if (!result.Success || result.RequiresRestart)
                 { Report(result.RequiresRestart ? "Restart" : "DriverFailed", detail: result.Message); return 1; }
+                // Verify lại registry sau cài: thành công mà UpperFilters
+                // vẫn thiếu libusb0 thì báo rõ, không báo sẵn sàng giả.
+                var afterInstall = await Task.Run(Find);
+                LogState("after_filter_install", afterInstall, support,
+                    await Task.Run(catalog.InspectLibUsbStack));
+                if (afterInstall is not null && !afterInstall.HasLibUsb0Filter)
+                { Report("DriverFailed", detail: DriverLocalization.Get("OfflineFilterNotVerified")); return 1; }
                 if (result.RequiresReplug) { Report("Replug", detail: result.Message); return 0; }
+                device = afterInstall ?? device;
+            }
+            if (offline)
+            {
+                var final = await Task.Run(Find);
+                LogState("final", final, support, await Task.Run(catalog.InspectLibUsbStack));
+                if (final is not null && !final.HasLibUsb0Filter)
+                { Report("DriverFailed", detail: DriverLocalization.Get("OfflineFilterNotVerified")); return 1; }
             }
             Report("Result", true);
             return 0;

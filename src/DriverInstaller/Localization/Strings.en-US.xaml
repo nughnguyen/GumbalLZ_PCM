@@ -222,6 +222,7 @@
     <system:String x:Key="OfflineInstallReady">The drivers are ready.</system:String>
     <system:String x:Key="OfflineInstallBusy">Another driver installation is running. Try again when it finishes.</system:String>
     <system:String x:Key="OfflineInstallFailed">Driver installation did not finish. Check the scan results and try again.</system:String>
+    <system:String x:Key="OfflineFilterNotVerified">The filter install ran but Windows has not recorded the USB filter for this iPhone. Replug the cable, scan again, then click Install drivers offline once more. If it persists, open the log from the main app and send the log file for diagnosis.</system:String>
     <system:String x:Key="ScanCheckUsbBinding">Reconnect the iPhone by USB and scan again. Windows could not start the USB driver for this device.</system:String>
     <system:String x:Key="ScanReconnect">Reconnect the iPhone and scan again to check that the filter loads.</system:String>
     <system:String x:Key="ScanDeviceCheckFailed">Could not read connected devices. Reconnect your iPhone and scan again.</system:String>
