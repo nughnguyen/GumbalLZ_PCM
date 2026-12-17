@@ -83,6 +83,7 @@ public:
     void cancel_pending_io() noexcept;
     void clear_io_cancellation() noexcept;
     void close() noexcept;
+    [[nodiscard]] const UsbEndpointSet& endpoints() const noexcept { return endpoints_; }
     [[nodiscard]] const std::string& active_topology_id() const noexcept {
         return active_topology_;
     }

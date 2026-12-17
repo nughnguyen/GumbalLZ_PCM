@@ -267,6 +267,7 @@ public:
     virtual void cancel_pending_io() noexcept = 0;
     virtual void clear_io_cancellation() noexcept = 0;
     virtual void close() noexcept = 0;
+    [[nodiscard]] virtual std::string endpoint_diagnostic() const { return {}; }
 };
 
 template <typename Connection>
@@ -290,6 +291,13 @@ public:
         connection_.clear_io_cancellation();
     }
     void close() noexcept override { connection_.close(); }
+    [[nodiscard]] std::string endpoint_diagnostic() const override {
+        const auto& e = connection_.endpoints();
+        return std::format(
+            "configuration={} interface={} alt={} ep_in=0x{:02x} ep_out=0x{:02x}",
+            e.configuration, e.interface_number, e.alternate_setting,
+            e.bulk_in, e.bulk_out);
+    }
 private:
     Connection connection_;
 };
@@ -2300,19 +2308,30 @@ void CaptureSession::run(std::stop_token stop_token) noexcept {
             startup_reply{}, startup_unknown{};
         std::string startup_packet_trace;
         std::uint64_t ping_resends{}, hpd1_resends{}, need_resends{};
+        std::uint64_t startup_empty_reads{};
+        std::string last_kick_result{"not_tried"}, last_ping_write_error{"none"},
+            last_clear_halt_error{"none"};
+        const auto sanitize_diag = [](std::string value) {
+            for (auto& c : value) if (c == ' ' || c == '\n' || c == '\r') c = '_';
+            return value;
+        };
         auto last_startup_resend = std::chrono::steady_clock::now();
         const auto startup_diagnostic = [&] {
             return std::format(
                 "state={} usb_bytes={} packets={} ping={} sync={} async={} "
                 "reply={} unknown={} cwpa={} cvrp={} need_sent={} "
                 "audio_packets={} ping_resends={} hpd1_resends={} "
-                "need_resends={} trace=[{}]",
+                "need_resends={} empty_reads={} {} kick={} ping_write_error={} "
+                "clear_halt_error={} trace=[{}]",
                 static_cast<int>(protocol.state()), startup_usb_bytes,
                 startup_packets, startup_ping, startup_sync, startup_async,
                 startup_reply, startup_unknown, protocol.cwpa_seen(),
                 protocol.cvrp_seen(), protocol.need_sent(),
                 protocol.audio_packets(), ping_resends, hpd1_resends,
-                need_resends, startup_packet_trace);
+                need_resends, startup_empty_reads,
+                usb ? usb->endpoint_diagnostic() : std::string{"endpoint=unknown"},
+                last_kick_result, last_ping_write_error, last_clear_halt_error,
+                startup_packet_trace);
         };
         detail::FastStreamReconnectGate fast_stream_reconnect_gate;
         detail::StreamingSilenceWatchdog media_silence_watchdog;
@@ -2548,53 +2567,43 @@ void CaptureSession::run(std::stop_token stop_token) noexcept {
                 }
             }
             if (count == 0) {
+                ++startup_empty_reads;
                 request_fast_reconnect();
                 detect_streaming_media_silence();
                 if (protocol.state() == quicktime::SessionState::WaitingForPing &&
                     std::chrono::steady_clock::now() >= ping_recovery_deadline) {
-                    const bool first_recovery = !ping_recovery_attempted;
                     ping_recovery_attempted = true;
-                    // Re-send PING every few seconds while waiting: an
-                    // adopted/stale QuickTime endpoint may need the host to
-                    // speak first, and a single early PING can be dropped
-                    // while iOS finishes re-enumerating.
                     ping_recovery_deadline = std::chrono::steady_clock::now() +
                         std::chrono::seconds(4);
-                    if (!first_recovery) {
-                        try {
-                            usb->write(quicktime::make_ping(), 1000);
-                            ++ping_resends;
-                            logging::write(std::format(
-                                "quicktime_handshake ping_resend attempt={} {}",
-                                ping_resends, startup_diagnostic()));
-                        } catch (const std::exception& error) {
-                            logging::write(logging::Level::Warning, "usb",
-                                std::format(
-                                    "quicktime_handshake ping_resend_error={}",
-                                    error.what()));
-                        }
-                    } else {
+                    // Every recovery cycle, adopted or freshly activated:
+                    // clear any halted pipes, send the 0x40/0x40 control
+                    // kick, then PING. Earlier builds skipped the kick for
+                    // adopted configurations and only counted resends whose
+                    // bulk write succeeded, so a dead OUT pipe looked like
+                    // "resends never ran" (ping_resends=0, usb_bytes=0).
+                    ++ping_resends;
                     try {
-                        // A freshly activated Apple QuickTime configuration
-                        // can expose and claim its bulk pipes before iOS starts
-                        // the endpoint. The reference libusb0 path performs
-                        // this one control kick after the first read timeout.
-                        // Never send it while adopting an existing session.
-                        if (newly_activated_libusb0)
-                            usb->recover_handshake();
-                        usb->write(quicktime::make_ping(), 1000);
-                        logging::write(std::format(
-                            "quicktime_handshake recovery_sent=true control_kick={}",
-                            newly_activated_libusb0));
+                        usb->clear_halt();
+                        last_clear_halt_error = "none";
                     } catch (const std::exception& error) {
-                        // Some libusb0 filter builds report a cancelled OUT
-                        // request while the device still processes the kick.
-                        logging::write(logging::Level::Warning, "usb",
-                            std::format(
-                                "quicktime_handshake recovery_error={} control_kick={}",
-                                error.what(), newly_activated_libusb0));
+                        last_clear_halt_error = sanitize_diag(error.what());
                     }
+                    try {
+                        usb->recover_handshake();
+                        last_kick_result = "ok";
+                    } catch (const std::exception& error) {
+                        last_kick_result = sanitize_diag(error.what());
                     }
+                    try {
+                        usb->write(quicktime::make_ping(), 1000);
+                        last_ping_write_error = "none";
+                    } catch (const std::exception& error) {
+                        last_ping_write_error = sanitize_diag(error.what());
+                    }
+                    logging::write(std::format(
+                        "quicktime_handshake ping_attempt={} newly_activated={} {}",
+                        ping_resends, newly_activated_libusb0,
+                        startup_diagnostic()));
                 }
                 if (protocol.state() == quicktime::SessionState::WaitingForPing &&
                     std::chrono::steady_clock::now() >= ping_deadline) {

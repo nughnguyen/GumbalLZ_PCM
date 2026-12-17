@@ -169,6 +169,7 @@ public:
     void clear_io_cancellation() noexcept;
     void close() noexcept;
     [[nodiscard]] bool valid() const noexcept { return handle_ != nullptr; }
+    [[nodiscard]] const UsbEndpointSet& endpoints() const noexcept { return endpoints_; }
 
 private:
     void remember_active_identity(const AppleUsbIdentity& identity) noexcept;
