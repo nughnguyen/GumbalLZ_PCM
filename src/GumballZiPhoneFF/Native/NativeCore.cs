@@ -202,7 +202,9 @@ internal static class NativeCore
         try
         {
             var ptr = im_last_error();
-            return ptr == 0 ? string.Empty : Marshal.PtrToStringUni(ptr)?.Trim() ?? string.Empty;
+            return ptr == 0
+                ? string.Empty
+                : CoreText.Translate(Marshal.PtrToStringUni(ptr)?.Trim());
         }
         catch
         {
@@ -238,6 +240,7 @@ internal static class NativeCore
         {
             throw Error("Không đọc được trạng thái USB", res);
         }
+        env.Diagnostic = CoreText.Translate(env.Diagnostic);
         return env;
     }
 
@@ -265,6 +268,8 @@ internal static class NativeCore
         {
             Array.Resize(ref devices, (int)count);
         }
+        for (var i = 0; i < devices.Length; i++)
+            devices[i].Status = CoreText.Translate(devices[i].Status);
         return devices;
     }
 
@@ -275,6 +280,7 @@ internal static class NativeCore
         var result = im_session_get_status(handle, ref status);
         if (result != 0)
             throw Error("Không đọc được trạng thái phiên chiếu", result);
+        status.Message = CoreText.Translate(status.Message);
         return status;
     }
 

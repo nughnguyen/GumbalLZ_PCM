@@ -46,6 +46,10 @@ public partial class MainWindow : Window
     private bool _canClose;
     private bool _fullscreen;
     private bool _loggedFirstFrame;
+    // Bridge chạm chờ phiên streaming/có frame đầu mới tự khởi động: claim
+    // interface trong lúc core đang chuyển cấu hình USB sang QuickTime làm
+    // thiết bị không transition được (lỗi -2102 trên máy thật 17/12).
+    private string? _pendingBridgeDeviceId;
     private WindowState _previousWindowState;
     private DriverWindow? _driverWindow;
 
@@ -133,6 +137,7 @@ public partial class MainWindow : Window
     private async Task DisconnectAsync()
     {
         AppLog.Write("capture-disconnect", "user requested");
+        CancelPendingBridge("user-disconnect");
         SetMouseLocked(false);
         _engine.ReleaseAll();
         _bridge.Stop();
@@ -264,8 +269,19 @@ public partial class MainWindow : Window
         _previewWindow = preview;
         AppLog.Write("capture-session", $"session={_session} device={AppLog.MaskId(device.Id)}");
         if (!_closing) _timer.Start();
-        AppLog.Write("bridge-start", $"device={AppLog.MaskId(device.Id)}");
-        _bridge.Start(device.Id);
+        _pendingBridgeDeviceId = device.Id;
+        AppLog.Write("bridge-auto-start",
+            $"deferred device={AppLog.MaskId(device.Id)} reason=waiting-streaming-or-first-frame");
+        TouchStatus.Text = "Chạm: sẽ tự kết nối khi hình chiếu lên. " +
+                           "Muốn kết nối ngay thì bấm \"Kết nối chạm\".";
+    }
+
+    private void CancelPendingBridge(string reason)
+    {
+        if (_pendingBridgeDeviceId is null) return;
+        AppLog.Write("bridge-auto-start",
+            $"deferred-cancelled device={AppLog.MaskId(_pendingBridgeDeviceId)} reason={reason}");
+        _pendingBridgeDeviceId = null;
     }
 
     private static ulong CreateSession(string id, nint preview)
@@ -341,6 +357,19 @@ public partial class MainWindow : Window
                 return;
             }
 
+            // Mốc an toàn cho bridge: core đã Streaming (chuyển cấu hình USB
+            // xong) hoặc đã có frame hình đầu tiên lên preview.
+            if (_pendingBridgeDeviceId is not null &&
+                (capture.State == CaptureState.Streaming || presented == 1))
+            {
+                var bridgeDeviceId = _pendingBridgeDeviceId;
+                _pendingBridgeDeviceId = null;
+                AppLog.Write("bridge-auto-start",
+                    $"started-after-streaming device={AppLog.MaskId(bridgeDeviceId)} " +
+                    $"state={capture.State} presented={presented} frames={capture.VideoFrames}");
+                _bridge.Start(bridgeDeviceId);
+            }
+
             if (presented == 1 && capture.Width != 0 && capture.Height != 0)
             {
                 _frameWidth = capture.Width;
@@ -364,6 +393,7 @@ public partial class MainWindow : Window
     private async Task RecoverAsync(string title, string detail, bool disconnected = false)
     {
         AppLog.Write("capture-recover", $"{title}: {detail}");
+        CancelPendingBridge("session-ended-before-streaming");
         SetMouseLocked(false);
         _engine.ReleaseAll();
         _bridge.Stop();
@@ -507,6 +537,7 @@ public partial class MainWindow : Window
         if (_closing || _driverWindow is { IsBusy: true }) return;
         _closing = true;
         AppLog.Write("app-exit", "window closing");
+        CancelPendingBridge("app-closing");
         SetMouseLocked(false);
         _engine.ReleaseAll();
         _bridge.Stop();
@@ -545,6 +576,9 @@ public partial class MainWindow : Window
     private void Touch_Click(object sender, RoutedEventArgs e)
     {
         var udid = (Devices.SelectedItem as Device)?.Id;
+        // User bấm tay thì khởi động ngay như cũ, bỏ lượt tự khởi động đang chờ
+        // để bridge không bị restart khi frame đầu tiên lên.
+        CancelPendingBridge("manual-start");
         AppLog.Write("bridge-start", $"manual device={AppLog.MaskId(udid)}");
         _bridge.Start(udid);
     }
