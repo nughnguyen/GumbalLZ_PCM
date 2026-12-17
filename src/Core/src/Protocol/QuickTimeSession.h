@@ -64,6 +64,12 @@ public:
     [[nodiscard]] std::vector<std::vector<std::uint8_t>> begin_display_reconfigure(
         std::uint32_t width, std::uint32_t height);
     [[nodiscard]] std::vector<std::vector<std::uint8_t>> complete_display_reconfigure();
+    // Startup recovery: re-send NEED (after CVRP) or HPD1 (after CWPA but
+    // before CVRP) when the device has not produced a first video frame.
+    [[nodiscard]] std::optional<std::vector<std::uint8_t>> repeat_need();
+    [[nodiscard]] std::vector<std::uint8_t> repeat_hpd1();
+    [[nodiscard]] bool cwpa_seen() const noexcept { return cwpa_seen_; }
+    [[nodiscard]] bool cvrp_seen() const noexcept { return cvrp_seen_; }
     void set_demo_mode(bool enabled) noexcept { options_.demo_mode = enabled; }
     void set_native_airplay(bool enabled) noexcept { options_.native_airplay = enabled; }
     void reset();
@@ -87,6 +93,8 @@ private:
     SessionOptions options_;
     SessionState state_{SessionState::WaitingForPing};
     std::chrono::steady_clock::time_point epoch_{std::chrono::steady_clock::now()};
+    bool cwpa_seen_{};
+    bool cvrp_seen_{};
     std::uint64_t device_audio_clock_{};
     std::uint64_t local_audio_clock_{};
     std::uint64_t device_video_clock_{};

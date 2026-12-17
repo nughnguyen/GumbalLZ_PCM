@@ -2287,11 +2287,33 @@ void CaptureSession::run(std::stop_token stop_token) noexcept {
         double max_usb_read_ms{}, max_usb_reply_ms{}, max_packet_batch_ms{};
         detail::DisplayReconfigureGate display_reconfigure;
         bool native_fallback_reconfigure{};
-        auto ping_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+        auto ping_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
         std::optional<std::chrono::steady_clock::time_point>
             first_video_wait_started;
         auto ping_recovery_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
         bool ping_recovery_attempted{};
+        // Startup diagnostics: distinguish "no bytes at all" (endpoint/PING
+        // problem) from "handshake packets but no media" (HPD1/NEED problem)
+        // in the failure message itself, since the app log is what users send.
+        std::uint64_t startup_usb_bytes{}, startup_packets{};
+        std::uint64_t startup_ping{}, startup_sync{}, startup_async{},
+            startup_reply{}, startup_unknown{};
+        std::string startup_packet_trace;
+        std::uint64_t ping_resends{}, hpd1_resends{}, need_resends{};
+        auto last_startup_resend = std::chrono::steady_clock::now();
+        const auto startup_diagnostic = [&] {
+            return std::format(
+                "state={} usb_bytes={} packets={} ping={} sync={} async={} "
+                "reply={} unknown={} cwpa={} cvrp={} need_sent={} "
+                "audio_packets={} ping_resends={} hpd1_resends={} "
+                "need_resends={} trace=[{}]",
+                static_cast<int>(protocol.state()), startup_usb_bytes,
+                startup_packets, startup_ping, startup_sync, startup_async,
+                startup_reply, startup_unknown, protocol.cwpa_seen(),
+                protocol.cvrp_seen(), protocol.need_sent(),
+                protocol.audio_packets(), ping_resends, hpd1_resends,
+                need_resends, startup_packet_trace);
+        };
         detail::FastStreamReconnectGate fast_stream_reconnect_gate;
         detail::StreamingSilenceWatchdog media_silence_watchdog;
         detail::StreamingSilenceWatchdog video_silence_watchdog;
@@ -2472,6 +2494,7 @@ void CaptureSession::run(std::stop_token stop_token) noexcept {
             }
             const auto usb_read_started = std::chrono::steady_clock::now();
             const auto count = usb->read(read_buffer, 250);
+            startup_usb_bytes += count;
             ++usb_reads;
             if (count == 0) ++usb_empty_reads;
             max_usb_read_ms = std::max(max_usb_read_ms,
@@ -2482,7 +2505,35 @@ void CaptureSession::run(std::stop_token stop_token) noexcept {
                 protocol.video_frames() == 0) {
                 const auto now = std::chrono::steady_clock::now();
                 if (!first_video_wait_started) first_video_wait_started = now;
-                if (now - *first_video_wait_started >= std::chrono::seconds(12)) {
+                // The first HPD1/NEED can be lost or ignored while iOS is
+                // still settling into the QuickTime configuration (seen on
+                // iOS 27: established session, zero media). Re-send the
+                // pending start request periodically instead of waiting
+                // silently for the whole timeout.
+                if (now - last_startup_resend >= std::chrono::seconds(3)) {
+                    last_startup_resend = now;
+                    try {
+                        if (auto need = protocol.repeat_need()) {
+                            usb->write(*need, 1000);
+                            ++need_resends;
+                            logging::write(std::format(
+                                "qt_startup_resend kind=need attempt={} {}",
+                                need_resends, startup_diagnostic()));
+                        } else if (protocol.cwpa_seen() &&
+                                   hpd1_resends < 4) {
+                            usb->write(protocol.repeat_hpd1(), 1000);
+                            ++hpd1_resends;
+                            logging::write(std::format(
+                                "qt_startup_resend kind=hpd1 attempt={} {}",
+                                hpd1_resends, startup_diagnostic()));
+                        }
+                    } catch (const std::exception& error) {
+                        logging::write(logging::Level::Warning, "usb",
+                            std::format("qt_startup_resend failed error={}",
+                                error.what()));
+                    }
+                }
+                if (now - *first_video_wait_started >= std::chrono::seconds(25)) {
                     if (native_airplay_active.load(std::memory_order_acquire)) {
                         fallback_to_ordinary_airplay();
                         continue;
@@ -2490,17 +2541,39 @@ void CaptureSession::run(std::stop_token stop_token) noexcept {
                     failure_stage = FailureStage::VideoStream;
                     failure_kind = FailureKind::NoVideoFrames;
                     failure_code = -2105;
-                    throw std::runtime_error(
-                        "QuickTime session established but no video frame arrived within 12 seconds");
+                    throw std::runtime_error(std::format(
+                        "QuickTime session established but no video frame "
+                        "arrived within 25 seconds ({})",
+                        startup_diagnostic()));
                 }
             }
             if (count == 0) {
                 request_fast_reconnect();
                 detect_streaming_media_silence();
-                if (!ping_recovery_attempted &&
-                    protocol.state() == quicktime::SessionState::WaitingForPing &&
+                if (protocol.state() == quicktime::SessionState::WaitingForPing &&
                     std::chrono::steady_clock::now() >= ping_recovery_deadline) {
+                    const bool first_recovery = !ping_recovery_attempted;
                     ping_recovery_attempted = true;
+                    // Re-send PING every few seconds while waiting: an
+                    // adopted/stale QuickTime endpoint may need the host to
+                    // speak first, and a single early PING can be dropped
+                    // while iOS finishes re-enumerating.
+                    ping_recovery_deadline = std::chrono::steady_clock::now() +
+                        std::chrono::seconds(4);
+                    if (!first_recovery) {
+                        try {
+                            usb->write(quicktime::make_ping(), 1000);
+                            ++ping_resends;
+                            logging::write(std::format(
+                                "quicktime_handshake ping_resend attempt={} {}",
+                                ping_resends, startup_diagnostic()));
+                        } catch (const std::exception& error) {
+                            logging::write(logging::Level::Warning, "usb",
+                                std::format(
+                                    "quicktime_handshake ping_resend_error={}",
+                                    error.what()));
+                        }
+                    } else {
                     try {
                         // A freshly activated Apple QuickTime configuration
                         // can expose and claim its bulk pipes before iOS starts
@@ -2521,10 +2594,17 @@ void CaptureSession::run(std::stop_token stop_token) noexcept {
                                 "quicktime_handshake recovery_error={} control_kick={}",
                                 error.what(), newly_activated_libusb0));
                     }
+                    }
                 }
                 if (protocol.state() == quicktime::SessionState::WaitingForPing &&
                     std::chrono::steady_clock::now() >= ping_deadline) {
-                    throw std::runtime_error("QuickTime endpoint opened but iPhone sent no PING; keep the device unlocked");
+                    failure_stage = FailureStage::QuickTimeHandshake;
+                    failure_kind = FailureKind::Timeout;
+                    failure_code = -2104;
+                    throw std::runtime_error(std::format(
+                        "QuickTime endpoint opened but iPhone sent no PING "
+                        "within 20 seconds; keep the device unlocked ({})",
+                        startup_diagnostic()));
                 }
                 continue;
             }
@@ -2532,6 +2612,28 @@ void CaptureSession::run(std::stop_token stop_token) noexcept {
             const auto packets = decoder.push(std::span(read_buffer).first(count));
             bool peer_stopped_stream{};
             for (const auto& packet : packets) {
+                if (protocol.video_frames() == 0) {
+                    ++startup_packets;
+                    switch (packet.kind) {
+                    case quicktime::PacketKind::Ping: ++startup_ping; break;
+                    case quicktime::PacketKind::Sync: ++startup_sync; break;
+                    case quicktime::PacketKind::Async: ++startup_async; break;
+                    case quicktime::PacketKind::Reply: ++startup_reply; break;
+                    default: ++startup_unknown; break;
+                    }
+                    if (startup_packets <= 16) {
+                        if (!startup_packet_trace.empty())
+                            startup_packet_trace += ",";
+                        startup_packet_trace += std::format("{}:{}",
+                            static_cast<int>(packet.kind),
+                            quicktime::fourcc_string(packet.subtype));
+                        logging::write(std::format(
+                            "qt_startup_packet n={} kind={} subtype={} bytes={}",
+                            startup_packets, static_cast<int>(packet.kind),
+                            quicktime::fourcc_string(packet.subtype),
+                            packet.payload.size()));
+                    }
+                }
                 if (display_reconfigure.pending() && packet.kind == quicktime::PacketKind::Async &&
                     packet.subtype == quicktime::fourcc('r', 'e', 'l', 's')) {
                     display_reconfigure.observe_release();

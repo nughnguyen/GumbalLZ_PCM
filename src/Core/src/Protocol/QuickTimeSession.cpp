@@ -231,6 +231,7 @@ SessionProtocol::SessionProtocol(SessionOptions options) : options_(options) { r
 void SessionProtocol::reset() {
     state_ = SessionState::WaitingForPing;
     epoch_ = std::chrono::steady_clock::now();
+    cwpa_seen_ = cvrp_seen_ = false;
     device_audio_clock_ = local_audio_clock_ = device_video_clock_ = local_video_clock_ = local_host_clock_ = 0;
     video_frames_ = audio_packets_ = 0;
     need_sent_ = reply_received_ = 0;
@@ -271,6 +272,7 @@ SessionEvent SessionProtocol::process(const Packet& packet) {
             const auto id = correlation(packet);
             if (packet.subtype == fourcc('c', 'w', 'p', 'a')) {
                 if (packet.payload.size() < 32) throw std::runtime_error("CWPA has no device audio clock");
+                cwpa_seen_ = true;
                 device_audio_clock_ = u64le(packet.payload.data() + 24);
                 local_audio_clock_ = device_audio_clock_ + 0x1000;
                 event.outbound.push_back(make_hpd1(options_));
@@ -283,6 +285,7 @@ SessionEvent SessionProtocol::process(const Packet& packet) {
                 event.outbound.push_back(afmt_reply(id));
             } else if (packet.subtype == fourcc('c', 'v', 'r', 'p')) {
                 if (packet.payload.size() < 32) throw std::runtime_error("CVRP has no device video clock");
+                cvrp_seen_ = true;
                 device_video_clock_ = u64le(packet.payload.data() + 24);
                 local_video_clock_ = device_video_clock_ + 0x1000af;
                 ++need_sent_;
@@ -415,6 +418,16 @@ std::vector<std::vector<std::uint8_t>> SessionProtocol::complete_display_reconfi
     messages.push_back(make_hpd1(options_));
     if (device_video_clock_ != 0) messages.push_back(make_need(device_video_clock_));
     return messages;
+}
+
+std::optional<std::vector<std::uint8_t>> SessionProtocol::repeat_need() {
+    if (!cvrp_seen_ || device_video_clock_ == 0) return std::nullopt;
+    ++need_sent_;
+    return make_need(device_video_clock_);
+}
+
+std::vector<std::uint8_t> SessionProtocol::repeat_hpd1() {
+    return make_hpd1(options_);
 }
 
 } // namespace iPhoneMirror::quicktime
