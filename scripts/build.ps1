@@ -32,6 +32,17 @@ try {
     & $Dotnet publish 'src/GumballZiPhoneFF/GumballZiPhoneFF.csproj' -c Release -r win-x64 --self-contained true -o $OutputDirectory
     if ($LASTEXITCODE) { throw 'dotnet publish thất bại.' }
 
+    # Helper cai driver offline: app chi hien nut "Cai driver offline" khi
+    # co file drivers/iPhoneMirror.Driver.exe canh exe chinh
+    # (OfflineDriverInstall.ExecutablePath). Ban dong goi truoc thieu file
+    # nay nen nut bi an va khong cai duoc bo loc USB.
+    $driverDirectory = Join-Path $OutputDirectory 'drivers'
+    & $Dotnet publish 'src/DriverInstaller/iPhoneMirror.DriverInstaller.csproj' -c Release -r win-x64 --self-contained true -o $driverDirectory
+    if ($LASTEXITCODE) { throw 'dotnet publish DriverInstaller thất bại.' }
+    if (!(Test-Path -LiteralPath (Join-Path $driverDirectory 'iPhoneMirror.Driver.exe') -PathType Leaf)) {
+        throw 'Không thấy drivers/iPhoneMirror.Driver.exe sau khi publish.'
+    }
+
     if (!$SkipBridge) {
         Write-Host '=== 3/4 Đóng gói bridge chạm Python (PyInstaller) ==='
         $venv = Join-Path $root 'build/bridge-venv'
