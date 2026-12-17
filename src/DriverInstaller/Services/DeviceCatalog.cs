@@ -222,6 +222,45 @@ internal sealed class DeviceCatalog
         return null;
     }
 
+    // Full path of an already-staged appleusb.inf package (Apple Devices from
+    // the Microsoft Store stages it in the DriverStore). The slim GumballZ
+    // package does not redistribute Apple driver files, so the offline flow
+    // reuses this on-machine package for pnputil instead of demanding a
+    // bundled copy. Returns null when appleusb.inf is nowhere on the machine.
+    internal static string? FindAppleUsbDriverPackageDirectory(
+        string? driverStoreRoot = null, string? legacyDriverDirectory = null)
+    {
+        driverStoreRoot ??= Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            "System32", "DriverStore", "FileRepository");
+        try
+        {
+            if (Directory.Exists(driverStoreRoot))
+            {
+                var candidates = Directory
+                    .EnumerateDirectories(driverStoreRoot, "appleusb.inf_*",
+                        SearchOption.TopDirectoryOnly)
+                    .Where(directory => File.Exists(Path.Combine(directory, "appleusb.inf")))
+                    .OrderByDescending(directory =>
+                        Directory.GetLastWriteTimeUtc(directory))
+                    .ToArray();
+                if (candidates.Length != 0) return candidates[0];
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            DriverLogger.WriteException("device-catalog",
+                "apple_driver_store_directory_failed", error);
+        }
+
+        legacyDriverDirectory ??= Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            "Common Files", "Apple", "Mobile Device Support", "Drivers");
+        return File.Exists(Path.Combine(legacyDriverDirectory, "appleusb.inf"))
+            ? legacyDriverDirectory
+            : null;
+    }
+
     internal LibUsbStackStatus InspectLibUsbStack()
     {
         try

@@ -37,7 +37,6 @@ internal sealed class AppleSupportInstaller(DeviceCatalog catalog)
     internal async Task<AppleSupportInstallResult> InstallOfflineUsbDriverAsync(IProgress<string> progress)
     {
         var operationId = Guid.NewGuid().ToString("N");
-        var directory = Path.Combine(AppContext.BaseDirectory, "apple-usb");
         var locks = new List<FileStream>();
         try
         {
@@ -48,8 +47,57 @@ internal sealed class AppleSupportInstaller(DeviceCatalog catalog)
                 ?? throw new InvalidOperationException("The Apple USB package manifest is missing.");
             var files = JsonSerializer.Deserialize<Dictionary<string, string>>(manifest)
                 ?? throw new InvalidOperationException("The Apple USB package manifest is empty.");
-            foreach (var (name, digest) in files)
-                locks.Add(DriverPayload.LockAndValidateHash(Path.Combine(directory, name), digest));
+
+            // Two package sources, in order:
+            // 1. A bundled drivers\apple-usb copy (full offline Setup builds).
+            //    Every file must match the pinned manifest hash exactly.
+            // 2. The appleusb.inf package Apple Devices already staged in the
+            //    Windows DriverStore. The slim GumballZ package does not
+            //    redistribute Apple driver files, so this is the normal path
+            //    on user machines. The DriverStore is admin-protected and
+            //    pnputil/Windows still enforce the catalog signature when
+            //    staging and binding, so a newer Apple version whose hashes
+            //    differ from the manifest is logged, not blocked.
+            var bundledDirectory = Path.Combine(AppContext.BaseDirectory, "apple-usb");
+            var storeDirectory = DeviceCatalog.FindAppleUsbDriverPackageDirectory();
+            string directory;
+            if (File.Exists(Path.Combine(bundledDirectory, "appleusb.inf")))
+            {
+                directory = bundledDirectory;
+                foreach (var (name, digest) in files)
+                    locks.Add(DriverPayload.LockAndValidateHash(Path.Combine(directory, name), digest));
+                DriverLogger.WriteEvent("apple-support", "offline_usb_package_bundled",
+                    ("operation", operationId));
+            }
+            else if (storeDirectory is not null &&
+                     File.Exists(Path.Combine(storeDirectory, "AppleUSB.cat")))
+            {
+                directory = storeDirectory;
+                foreach (var (name, digest) in files)
+                {
+                    var path = Path.Combine(directory, name);
+                    var present = File.Exists(path);
+                    DriverLogger.WriteEvent("apple-support", "offline_usb_package_store_file",
+                        ("operation", operationId), ("file", name),
+                        ("present", present),
+                        ("hash_match", present && string.Equals(
+                            DriverPayload.ComputeHash(path), digest,
+                            StringComparison.OrdinalIgnoreCase)));
+                }
+                DriverLogger.WriteEvent("apple-support", "offline_usb_package_store",
+                    ("operation", operationId),
+                    ("catalog_signature_trusted", DriverPayload.IsTrustedAppleSignature(
+                        Path.Combine(directory, "AppleUSB.cat"))));
+            }
+            else
+            {
+                DriverLogger.WriteWarning("apple-support", "offline_usb_package_not_found",
+                    ("operation", operationId),
+                    ("bundled_present", Directory.Exists(bundledDirectory)),
+                    ("store_present", storeDirectory is not null));
+                return new(false, false,
+                    DriverLocalization.Get("OfflineAppleUsbPackageUnavailable"));
+            }
 
             var result = await RunElevatedAsync(Path.Combine(Environment.SystemDirectory, "pnputil.exe"),
                 ["/add-driver", Path.Combine(directory, "appleusb.inf"), "/install"],

@@ -210,7 +210,7 @@
     <system:String x:Key="OfflineInstallingAppleUsb">Installing the bundled Apple USB driver…</system:String>
     <system:String x:Key="OfflineAppleUsbRestart">Windows needs to restart to finish switching the Apple USB driver. Restart Windows, then click Install drivers offline again.</system:String>
     <system:String x:Key="OfflineAppleUsbFailed">Windows could not install the Apple USB driver (code {0}).</system:String>
-    <system:String x:Key="OfflineAppleUsbPackageUnavailable">The bundled Apple USB driver is missing or damaged. Run Setup again to restore it.</system:String>
+    <system:String x:Key="OfflineAppleUsbPackageUnavailable">The current Apple USB driver (appleusb.inf) was not found on this PC. Install Apple Devices from the Microsoft Store, unlock the iPhone, reconnect the cable, then click Install drivers offline again. If Apple Devices is already installed, restart Windows and retry.</system:String>
     <system:String x:Key="OfflineApplePackageUnavailable">Windows could not verify the bundled Apple installer, or the file is missing. Check AppleMobileDeviceSupport64.msi in the drivers folder.</system:String>
     <system:String x:Key="OfflineInstallingFilter">Installing the USB filter for the selected iPhone…</system:String>
     <system:String x:Key="OfflineInstallReady">The drivers are ready.</system:String>

@@ -3,38 +3,125 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:GumballZ.IPhoneFF.Controls"
         Title="GumballZ iPhone FF — mirror USB + keymap Free Fire"
-        Width="1100" Height="760" MinWidth="720" MinHeight="460"
-        Background="#171B23" Foreground="#E8EDF5"
+        Width="1220" Height="780" MinWidth="820" MinHeight="500"
+        Background="#0E1116" Foreground="#F2F5FA"
+        FontFamily="Segoe UI"
         WindowStartupLocation="CenterScreen"
         PreviewKeyDown="Window_KeyDown" PreviewKeyUp="Window_KeyUp"
         Deactivated="Window_Deactivated" Closing="Window_Closing">
     <Window.Resources>
-        <Style TargetType="Button">
-            <Setter Property="MinHeight" Value="32" />
-            <Setter Property="Padding" Value="12,4" />
+        <SolidColorBrush x:Key="AccentBrush" Color="#FFA726" />
+        <SolidColorBrush x:Key="AccentHoverBrush" Color="#FFB84D" />
+        <SolidColorBrush x:Key="AccentPressedBrush" Color="#F08C00" />
+        <SolidColorBrush x:Key="CardBrush" Color="#171C26" />
+        <SolidColorBrush x:Key="CardBorderBrush" Color="#262F42" />
+        <SolidColorBrush x:Key="MutedBrush" Color="#93A3BB" />
+
+        <Style x:Key="BaseButton" TargetType="Button">
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="14,6" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome" CornerRadius="9"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              Margin="{TemplateBinding Padding}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Opacity" Value="0.88" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Opacity" Value="0.75" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Chrome" Property="Opacity" Value="0.38" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource BaseButton}">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="BorderBrush" Value="#FFC46B" />
+            <Setter Property="Foreground" Value="#1A1206" />
+        </Style>
+
+        <Style x:Key="GhostButton" TargetType="Button" BasedOn="{StaticResource BaseButton}">
+            <Setter Property="Background" Value="#1C2331" />
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+            <Setter Property="Foreground" Value="#E8EDF5" />
+        </Style>
+
+        <Style TargetType="Button" BasedOn="{StaticResource GhostButton}" />
+
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="Margin" Value="0,12,0,5" />
+        </Style>
+
+        <Style x:Key="KeyChip" TargetType="Border">
+            <Setter Property="Background" Value="#11161F" />
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="Margin" Value="0,0,6,6" />
         </Style>
     </Window.Resources>
 
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Border x:Name="Toolbar" Background="#202631" Padding="14,10">
-            <WrapPanel Orientation="Horizontal">
-                <Label Content="Thiết bị"
-                       Target="{Binding ElementName=Devices}" Foreground="#C8D2E3"
-                       Padding="0,0,12,0" VerticalAlignment="Center" />
+        <!-- Thanh trên: thương hiệu + thiết bị + hành động chính -->
+        <Border x:Name="Toolbar" Background="#121722" BorderBrush="#1E2637"
+                BorderThickness="0,0,0,1" Padding="16,10">
+            <DockPanel LastChildFill="False">
+                <Border Width="38" Height="38" CornerRadius="10" VerticalAlignment="Center"
+                        Background="{StaticResource AccentBrush}">
+                    <TextBlock Text="G" FontSize="21" FontWeight="ExtraBold"
+                               Foreground="#1A1206"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Margin="11,0,20,0" VerticalAlignment="Center">
+                    <TextBlock Text="GumballZ iPhone FF" FontSize="16" FontWeight="Bold" />
+                    <TextBlock Text="Mirror USB + keymap Free Fire" FontSize="11.5"
+                               Foreground="{StaticResource MutedBrush}" />
+                </StackPanel>
+
+                <Label Content="Thiết bị" Target="{Binding ElementName=Devices}"
+                       Foreground="{StaticResource MutedBrush}" Padding="0,0,9,0"
+                       VerticalAlignment="Center" />
                 <ComboBox x:Name="Devices" DisplayMemberPath="DisplayName" SelectedValuePath="Id"
                           SelectionChanged="Device_SelectionChanged" VerticalContentAlignment="Center"
-                          Width="190" ToolTip="{Binding SelectedItem.DisplayName, RelativeSource={RelativeSource Self}}"
+                          Width="205" Height="36"
+                          ToolTip="{Binding SelectedItem.DisplayName, RelativeSource={RelativeSource Self}}"
                           ToolTipService.ShowOnDisabled="True"
                           AutomationProperties.Name="iPhone qua USB" />
-                <Button x:Name="SettingsButton" Width="32" Padding="0" Margin="8,0,0,0"
-                        ToolTip="Cài đặt driver USB" AutomationProperties.Name="Cài đặt driver USB" Click="Settings_Click">
+                <Button x:Name="SettingsButton" Width="38" Padding="0" Margin="8,0,0,0"
+                        ToolTip="Cài đặt driver USB" AutomationProperties.Name="Cài đặt driver USB"
+                        Click="Settings_Click">
                     <Path Width="16" Height="16" Stretch="Uniform"
                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                           Data="M7,0 H11 L12,3 L14,4 L17,3 L19,6 L17,9 V11 L19,14 L17,17 L14,16 L12,17 L11,20 H7 L6,17 L4,16 L1,17 L-1,14 L1,11 V9 L-1,6 L1,3 L4,4 L6,3 Z M9,7 A3,3 0 1 0 9,13 A3,3 0 1 0 9,7 Z" />
@@ -42,74 +129,147 @@
                 <Button x:Name="RefreshButton" Content="Làm mới" Click="Refresh_Click"
                         IsEnabled="False" Margin="8,0,0,0" />
                 <Button x:Name="CaptureButton" Content="Bắt đầu chiếu" Click="Capture_Click"
-                        IsEnabled="False" MinWidth="104" Margin="8,0,0,0" />
+                        Style="{StaticResource PrimaryButton}"
+                        IsEnabled="False" MinWidth="118" Margin="8,0,0,0" />
                 <Button Content="Toàn màn hình (F11)" Click="Fullscreen_Click" Margin="8,0,0,0" />
                 <Button x:Name="SupportButton" Content="♥ Ủng hộ tác giả" Click="Support_Click"
-                        Margin="8,0,0,0" />
-            </WrapPanel>
+                        DockPanel.Dock="Right" Margin="8,0,0,0" />
+            </DockPanel>
         </Border>
 
-        <Border x:Name="KeymapBar" Grid.Row="1" Background="#1B212D" Padding="14,8">
-            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Button x:Name="TouchButton" Content="Kết nối chạm" Click="Touch_Click" MinWidth="104" />
-                <Button x:Name="KeymapButton" Content="Khóa chuột + keymap (F8)" Click="Keymap_Click"
-                        IsEnabled="False" Margin="8,0,0,0" />
-                <Button x:Name="CalibrateButton" Content="Hiệu chỉnh nút" Click="Calibrate_Click"
-                        Margin="8,0,0,0" />
-                <Label Content="Độ nhạy chuột" Foreground="#C8D2E3" Margin="14,0,0,0"
-                       VerticalAlignment="Center" />
-                <Slider x:Name="SensitivitySlider" Width="120" Minimum="0.0006" Maximum="0.004"
-                        VerticalAlignment="Center" ValueChanged="Sensitivity_Changed" />
-                <Label Content="Hướng xoay" Foreground="#C8D2E3" Margin="14,0,6,0"
-                       VerticalAlignment="Center" />
-                <ComboBox x:Name="TransformCombo" Width="190" VerticalAlignment="Center"
-                          SelectionChanged="Transform_Changed">
-                    <ComboBoxItem Content="Ngang — đỉnh máy hướng phải" Tag="landscapeTopRight" />
-                    <ComboBoxItem Content="Ngang — đỉnh máy hướng trái" Tag="landscapeTopLeft" />
-                    <ComboBoxItem Content="Không xoay (dọc)" Tag="none" />
-                </ComboBox>
-                <TextBlock Text="WASD di chuyển · chuột ngắm · click trái bắn · click phải scope · Space nhảy · Shift chạy · R nạp · F nhặt · 1/2 súng · G lựu đạn · C ngồi · Z nằm · Esc nhả chuột"
-                           Foreground="#8FA0B8" FontSize="12" Margin="14,0,0,0"
-                           VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="520" />
-            </WrapPanel>
-        </Border>
+        <!-- Khu vực chính: preview lớn bên trái, panel keymap bên phải -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
 
-        <Grid Grid.Row="2" Background="Black" x:Name="PreviewGrid">
-            <controls:NativePreviewHost x:Name="Preview" Visibility="Hidden" Focusable="False" />
-            <StackPanel x:Name="EmptyState" Margin="32" MaxWidth="520"
-                        HorizontalAlignment="Center" VerticalAlignment="Center">
-                <TextBlock x:Name="EmptyTitle" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
-                <TextBlock x:Name="EmptyDetail" Foreground="#B4C0D2" FontSize="14" LineHeight="22"
-                           TextWrapping="Wrap" Margin="0,10,0,0" />
-            </StackPanel>
-            <!-- Lớp phủ nhận chuột/phím và vẽ marker hiệu chỉnh, nằm trên hình mirror. -->
-            <Grid x:Name="Overlay" Background="Transparent" Focusable="True"
-                  MouseMove="Overlay_MouseMove" MouseDown="Overlay_MouseDown"
-                  MouseUp="Overlay_MouseUp" SizeChanged="Overlay_SizeChanged">
-                <Canvas x:Name="MarkerCanvas" IsHitTestVisible="False" Visibility="Collapsed" />
+            <Grid Background="#05070A" x:Name="PreviewGrid">
+                <controls:NativePreviewHost x:Name="Preview" Visibility="Hidden" Focusable="False" />
+                <Border x:Name="EmptyState" Margin="32" MaxWidth="560" Padding="30,26"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="{StaticResource CardBrush}"
+                        BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1"
+                        CornerRadius="16">
+                    <StackPanel>
+                        <Border Width="46" Height="46" CornerRadius="13"
+                                Background="{StaticResource AccentBrush}"
+                                HorizontalAlignment="Left">
+                            <TextBlock Text="G" FontSize="25" FontWeight="ExtraBold"
+                                       Foreground="#1A1206"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock x:Name="EmptyTitle" FontSize="21" FontWeight="Bold"
+                                   TextWrapping="Wrap" Margin="0,16,0,0" />
+                        <TextBlock x:Name="EmptyDetail" Foreground="#B4C0D2" FontSize="13.5"
+                                   LineHeight="21" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        <Border Background="#11161F" BorderBrush="{StaticResource CardBorderBrush}"
+                                BorderThickness="1" CornerRadius="10" Padding="14,11"
+                                Margin="0,18,0,0">
+                            <TextBlock Foreground="{StaticResource MutedBrush}" FontSize="12.5"
+                                       LineHeight="20" TextWrapping="Wrap"
+                                       Text="1. Cắm iPhone bằng cáp USB, mở khóa máy và bấm Tin cậy nếu được hỏi.&#x0a;2. Bấm bánh răng để kiểm tra/cài driver USB, rồi Làm mới.&#x0a;3. Chọn iPhone → Bắt đầu chiếu → Kết nối chạm → F8 khóa chuột để chơi." />
+                        </Border>
+                    </StackPanel>
+                </Border>
+                <!-- Lớp phủ nhận chuột/phím và vẽ marker hiệu chỉnh, nằm trên hình mirror. -->
+                <Grid x:Name="Overlay" Background="Transparent" Focusable="True"
+                      MouseMove="Overlay_MouseMove" MouseDown="Overlay_MouseDown"
+                      MouseUp="Overlay_MouseUp" SizeChanged="Overlay_SizeChanged">
+                    <Canvas x:Name="MarkerCanvas" IsHitTestVisible="False" Visibility="Collapsed" />
+                </Grid>
+
+                <Border x:Name="SupportPanel" Visibility="Collapsed" Background="#171C26"
+                        BorderBrush="#3A2E18" BorderThickness="1" CornerRadius="16"
+                        Padding="26" MaxWidth="430" HorizontalAlignment="Center"
+                        VerticalAlignment="Center">
+                    <StackPanel>
+                        <TextBlock Text="♥ Ủng hộ tác giả" FontSize="20" FontWeight="Bold"
+                                   Foreground="{StaticResource AccentBrush}" />
+                        <TextBlock Text="GumballZ iPhone FF là bản open source (GPL-3.0), dùng miễn phí. Nếu tool giúp ích cho bạn, ủng hộ tác giả qua các kênh dưới đây nhé."
+                                   Foreground="#B4C0D2" TextWrapping="Wrap" Margin="0,10,0,0"
+                                   LineHeight="20" />
+                        <Button Content="Zalo: zalo.me/0388205003" Click="Zalo_Click"
+                                Style="{StaticResource PrimaryButton}" Margin="0,18,0,0" />
+                        <Button Content="Trang ủng hộ: zypage.com/gumballz" Click="ZyPage_Click"
+                                Margin="0,8,0,0" />
+                        <Button x:Name="DiscordButton" Content="Discord" Click="Discord_Click"
+                                Margin="0,8,0,0" Visibility="Collapsed" />
+                        <Button Content="Đóng" Click="SupportClose_Click" Margin="0,16,0,0" />
+                    </StackPanel>
+                </Border>
             </Grid>
 
-            <Border x:Name="SupportPanel" Visibility="Collapsed" Background="#202631"
-                    BorderBrush="#3A465C" BorderThickness="1" CornerRadius="10"
-                    Padding="24" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <StackPanel>
-                    <TextBlock Text="♥ Ủng hộ tác giả" FontSize="20" FontWeight="SemiBold" />
-                    <TextBlock Text="GumballZ iPhone FF là bản open source (GPL-3.0), dùng miễn phí. Nếu tool giúp ích cho bạn, ủng hộ tác giả qua các kênh dưới đây nhé."
-                               Foreground="#B4C0D2" TextWrapping="Wrap" Margin="0,10,0,0" LineHeight="20" />
-                    <Button Content="Zalo: zalo.me/0388205003" Click="Zalo_Click" Margin="0,16,0,0" />
-                    <Button Content="Trang ủng hộ: zypage.com/gumballz" Click="ZyPage_Click" Margin="0,8,0,0" />
-                    <Button x:Name="DiscordButton" Content="Discord" Click="Discord_Click"
-                            Margin="0,8,0,0" Visibility="Collapsed" />
-                    <Button Content="Đóng" Click="SupportClose_Click" Margin="0,16,0,0" />
-                </StackPanel>
+            <!-- Panel keymap FF -->
+            <Border x:Name="KeymapBar" Grid.Column="1" Width="302" Background="#121722"
+                    BorderBrush="#1E2637" BorderThickness="1,0,0,0" Padding="18,16">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <TextBlock Text="ĐIỀU KHIỂN CHẠM" Style="{StaticResource SectionTitle}" />
+                        <Button x:Name="TouchButton" Content="Kết nối chạm" Click="Touch_Click"
+                                Style="{StaticResource PrimaryButton}" HorizontalAlignment="Stretch" />
+                        <Button x:Name="KeymapButton" Content="Khóa chuột + keymap (F8)"
+                                Click="Keymap_Click" IsEnabled="False" Margin="0,8,0,0"
+                                HorizontalAlignment="Stretch" />
+                        <Button x:Name="CalibrateButton" Content="Hiệu chỉnh nút"
+                                Click="Calibrate_Click" Margin="0,8,0,0"
+                                HorizontalAlignment="Stretch" />
+
+                        <TextBlock Text="Độ nhạy chuột" Style="{StaticResource FieldLabel}" />
+                        <Slider x:Name="SensitivitySlider" Minimum="0.0006" Maximum="0.004"
+                                VerticalAlignment="Center" ValueChanged="Sensitivity_Changed" />
+
+                        <TextBlock Text="Hướng xoay màn hình" Style="{StaticResource FieldLabel}" />
+                        <ComboBox x:Name="TransformCombo" Height="36" VerticalContentAlignment="Center"
+                                  SelectionChanged="Transform_Changed">
+                            <ComboBoxItem Content="Ngang — đỉnh máy hướng phải" Tag="landscapeTopRight" />
+                            <ComboBoxItem Content="Ngang — đỉnh máy hướng trái" Tag="landscapeTopLeft" />
+                            <ComboBoxItem Content="Không xoay (dọc)" Tag="none" />
+                        </ComboBox>
+
+                        <TextBlock Text="PHÍM TẮT FREE FIRE" Style="{StaticResource SectionTitle}"
+                                   Margin="0,22,0,8" />
+                        <WrapPanel>
+                            <Border Style="{StaticResource KeyChip}"><TextBlock Text="WASD · di chuyển" FontSize="12" /></Border>
+                            <Border Style="{StaticResource KeyChip}"><TextBlock Text="Chuột · ngắm" FontSize="12" /></Border>
+                            <Border Style="{StaticResource KeyChip}"><TextBlock Text="Click trái · bắn" FontSize="12" /></Border>
+                            <Border Style="{StaticResource KeyChip}"><TextBlock Text="Click phải · scope" FontSize="12" /></Border>
+                            <Border Style="{StaticResource KeyChip}"><TextBlock Text="Space · nhảy" FontSize="12" /></Border>
+                            <Border Style="{StaticResource KeyChip}"><TextBlock Text="Shift · chạy" FontSize="12" /></Border>
+                            <Border Style="{StaticResource KeyChip}"><TextBlock Text="R · nạp đạn" FontSize="12" /></Border>
+                            <Border Style="{StaticResource KeyChip}"><TextBlock Text="F · nhặt" FontSize="12" /></Border>
+                            <Border Style="{StaticResource KeyChip}"><TextBlock Text="1 / 2 · đổi súng" FontSize="12" /></Border>
+                            <Border Style="{StaticResource KeyChip}"><TextBlock Text="G · lựu đạn" FontSize="12" /></Border>
+                            <Border Style="{StaticResource KeyChip}"><TextBlock Text="C · ngồi" FontSize="12" /></Border>
+                            <Border Style="{StaticResource KeyChip}"><TextBlock Text="Z · nằm" FontSize="12" /></Border>
+                            <Border Style="{StaticResource KeyChip}"><TextBlock Text="F8 · khóa/nhả chuột" FontSize="12" /></Border>
+                            <Border Style="{StaticResource KeyChip}"><TextBlock Text="Esc · nhả chuột" FontSize="12" /></Border>
+                        </WrapPanel>
+
+                        <Border Background="#11161F" BorderBrush="{StaticResource CardBorderBrush}"
+                                BorderThickness="1" CornerRadius="10" Padding="13,11"
+                                Margin="0,14,0,0">
+                            <TextBlock Foreground="{StaticResource MutedBrush}" FontSize="12"
+                                       LineHeight="18" TextWrapping="Wrap"
+                                       Text="Mẹo: bấm Hiệu chỉnh nút rồi kéo các marker trên hình cho khớp HUD trong game. Vị trí được lưu vào profile của bạn." />
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
             </Border>
         </Grid>
 
-        <Border Grid.Row="3" x:Name="FpsBar" Background="#10141B" Padding="8,4">
+        <!-- Thanh trạng thái -->
+        <Border Grid.Row="2" x:Name="FpsBar" Background="#0B0E13"
+                BorderBrush="#1E2637" BorderThickness="0,1,0,0" Padding="16,7">
             <DockPanel>
-                <TextBlock x:Name="Metrics" FontSize="14" FontWeight="SemiBold"
-                           Foreground="#E8EDF5" Margin="0,0,16,0" />
+                <Border Background="#1C2331" BorderBrush="{StaticResource CardBorderBrush}"
+                        BorderThickness="1" CornerRadius="8" Padding="10,3" Margin="0,0,12,0">
+                    <TextBlock x:Name="Metrics" FontSize="13" FontWeight="Bold"
+                               Foreground="{StaticResource AccentBrush}" />
+                </Border>
                 <TextBlock x:Name="TouchStatus" FontSize="13" Foreground="#B4C0D2"
+                           VerticalAlignment="Center"
                            TextWrapping="Wrap" Text="Chạm: chưa kết nối." />
             </DockPanel>
         </Border>

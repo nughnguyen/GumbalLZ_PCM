@@ -8,6 +8,19 @@ hình và biến chuột/phím thành chạm cảm ứng 5 điểm gửi vào iP
 > ứng. Garena có thể coi đây là vi phạm điều khoản và **khóa tài khoản**.
 > Bạn tự chịu rủi ro khi dùng. App không có tính năng né phát hiện.
 
+## Nguồn gốc & giấy phép
+
+Bản gọn này dựng trên lõi của [Hoaibaolms/PCMxIOSerror](https://github.com/Hoaibaolms/PCMxIOSerror)
+(mirror USB QuickTime + bridge chạm CoreDevice HID), bản thân bridge dựa trên
+[pymobiledevice3](https://github.com/doronz88/pymobiledevice3).
+Toàn bộ phát hành theo **GPL-3.0** (xem `LICENSE`, `THIRD_PARTY_NOTICES.md`):
+mã nguồn mở, không khóa key. Công thức đóng gói bridge trong `bridge/` lấy từ
+iUsbBridge của RayrenSX, giữ nguyên giấy phép riêng của nó (`bridge/LICENSE`,
+phi thương mại) — đọc kỹ trước khi dùng vào mục đích thương mại.
+
+Đã cắt khỏi repo gốc: app WirelessHost (AirPlay), UxPlayHost, VirtualCamera,
+automation và phần `antiCheat`/random offset. Giữ nguyên lõi C++ `src/Core`
+(mirror USB), trình quản lý driver USB và bridge chạm Python.
 
 ## Điều kiện dùng
 

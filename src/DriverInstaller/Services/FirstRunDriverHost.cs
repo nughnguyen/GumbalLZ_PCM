@@ -82,8 +82,15 @@ internal static class FirstRunDriverHost
                 return 0;
             }
             var progress = new InlineProgress(message => Report("Apple", detail: message));
+            // Only swap the Apple USB parent driver when the device is not
+            // already a healthy usbccgp capture parent. Machines where the
+            // iPhone already mirrors fine (e.g. TikTok Studio over the legacy
+            // usbaapl64.inf) must go straight to the libusb0 filter install
+            // instead of demanding an appleusb.inf package swap first; the
+            // filter operation keeps its own snapshot/rollback checks.
             if (offline && (device is { IsCaptureParent: false } ||
-                !string.Equals(support.UsbDriverInf, "appleusb.inf", StringComparison.OrdinalIgnoreCase)))
+                (device is null &&
+                 !string.Equals(support.UsbDriverInf, "appleusb.inf", StringComparison.OrdinalIgnoreCase))))
             {
                 var usb = await new AppleSupportInstaller(catalog).InstallOfflineUsbDriverAsync(progress);
                 if (!usb.Success || usb.RequiresRestart)

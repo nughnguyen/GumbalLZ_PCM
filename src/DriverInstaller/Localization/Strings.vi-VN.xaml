@@ -37,7 +37,7 @@
     <system:String x:Key="OfflineInstallingAppleUsb">Đang cài driver USB Apple đi kèm…</system:String>
     <system:String x:Key="OfflineAppleUsbRestart">Windows cần khởi động lại để đổi driver USB Apple. Sau khi khởi động lại, bấm Cài driver offline lần nữa.</system:String>
     <system:String x:Key="OfflineAppleUsbFailed">Windows chưa cài được driver USB Apple (mã {0}).</system:String>
-    <system:String x:Key="OfflineAppleUsbPackageUnavailable">Gói driver USB Apple đi kèm bị thiếu hoặc hỏng. Chạy lại Setup để khôi phục.</system:String>
+    <system:String x:Key="OfflineAppleUsbPackageUnavailable">Chưa tìm thấy driver USB Apple mới (appleusb.inf) trên máy. Hãy cài Apple Devices từ Microsoft Store, mở khóa iPhone, cắm lại cáp rồi bấm Cài driver offline lần nữa. Nếu đã cài Apple Devices mà vẫn báo vậy, khởi động lại Windows rồi thử lại.</system:String>
     <system:String x:Key="OfflineApplePackageUnavailable">Windows chưa xác minh được bộ cài Apple hoặc tệp đang thiếu. Kiểm tra AppleMobileDeviceSupport64.msi trong thư mục drivers.</system:String>
     <system:String x:Key="OfflineInstallingFilter">Đang cài bộ lọc USB cho iPhone đã chọn…</system:String>
     <system:String x:Key="OfflineInstallReady">Driver đã sẵn sàng.</system:String>
