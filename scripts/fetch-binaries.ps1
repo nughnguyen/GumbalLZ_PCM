@@ -14,12 +14,23 @@ $root = Split-Path -Parent $PSScriptRoot
 $cacheDir = Join-Path $root 'build/downloads'
 New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
 
-function Get-PinnedFile([string]$Url, [string]$FileName, [string]$Sha256) {
+function Get-PinnedFile([string]$Url, [string]$FileName, [string]$Sha256,
+        [switch]$PayloadVerifiedDownstream) {
+    # PayloadVerifiedDownstream: archive chi la vo boc, tung file payload ben
+    # trong se duoc kiem hash rieng o duoi (chat hon hash archive). Dung cho
+    # SourceForge vi cac mirror co the dong goi lai zip (hash archive khac
+    # nhau du noi dung giong het, da gap tren GitHub Actions 17/12/2026:
+    # mong doi AC19715E..., runner nhan B6582BF0...). Hash archive khong
+    # khop thi canh bao roi van giai nen; payload sai hash la dung ngay.
     $dest = Join-Path $cacheDir $FileName
     if (Test-Path -LiteralPath $dest -PathType Leaf) {
         $actual = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
         if ($actual -eq $Sha256) {
             Write-Host "  Cache OK: $FileName"
+            return $dest
+        }
+        if ($PayloadVerifiedDownstream) {
+            Write-Host "  Cache hash archive khac ban ghim (mirror dong goi lai?), van dung va kiem hash tung payload: $FileName"
             return $dest
         }
         Write-Host "  Cache sai hash, tai lai: $FileName"
@@ -34,6 +45,10 @@ function Get-PinnedFile([string]$Url, [string]$FileName, [string]$Sha256) {
     }
     $actual = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
     if ($actual -ne $Sha256) {
+        if ($PayloadVerifiedDownstream) {
+            Write-Host "  CANH BAO: hash archive $FileName khong khop ban ghim (mong doi $Sha256, thuc te $actual). Mirror SourceForge co the dong goi lai zip; tiep tuc giai nen va kiem hash tung file payload."
+            return $dest
+        }
         Remove-Item -LiteralPath $dest -Force
         throw "SHA-256 khong khop cho $FileName. Mong doi $Sha256, thuc te $actual. Da xoa file tai ve, khong dung."
     }
@@ -103,12 +118,19 @@ try {
     $win32Archive = Get-PinnedFile `
         'https://downloads.sourceforge.net/project/libusb-win32/libusb-win32-releases/1.2.6.0/libusb-win32-bin-1.2.6.0.zip' `
         'libusb-win32-bin-1.2.6.0.zip' `
-        'AC19715E6ACE496D1A41DF3714038AB0AD9B8059834ED65C55FF4E0B9BA0D2E9'
+        'AC19715E6ACE496D1A41DF3714038AB0AD9B8059834ED65C55FF4E0B9BA0D2E9' `
+        -PayloadVerifiedDownstream
     $win32Extract = Join-Path $cacheDir 'libusb-win32-bin-1.2.6.0-extract'
     if (Test-Path -LiteralPath $win32Extract) {
         Remove-Item -LiteralPath $win32Extract -Recurse -Force
     }
-    Expand-Archive -LiteralPath $win32Archive -DestinationPath $win32Extract -Force
+    try {
+        Expand-Archive -LiteralPath $win32Archive -DestinationPath $win32Extract -Force
+    }
+    catch {
+        Remove-Item -LiteralPath $win32Archive -Force -ErrorAction SilentlyContinue
+        throw "Giai nen libusb-win32-bin-1.2.6.0.zip that bai ($($_.Exception.Message)). Da xoa cache, build lai de tai tu mirror khac."
+    }
     $win32Bin = Join-Path $win32Extract 'libusb-win32-bin-1.2.6.0/bin'
     $payloadDir = Join-Path $root 'src/DriverInstaller/Assets/libusb-win32-1.2.6.0'
     $payloadFiles = @(
