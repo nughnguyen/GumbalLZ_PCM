@@ -1,0 +1,50 @@
+name: Build GumballZ iPhone FF
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cài .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cài Python 3.13 (đóng gói bridge chạm)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Build (C++ Core + WPF + bridge PyInstaller)
+        shell: pwsh
+        run: ./scripts/build.ps1
+
+      - name: Kiểm tra file đầu ra
+        shell: pwsh
+        run: |
+          $out = 'outputs/GumballZ-iPhone-FF-win-x64'
+          foreach ($file in @(
+            'GumballZ-iPhone-FF.exe',
+            'iPhoneMirror.Core.dll',
+            'libusb-1.0.dll',
+            'libusb0.dll',
+            'tools/iUsbBridge/iUsbBridge.exe',
+            'profiles/ff-default.json',
+            'LICENSE'
+          )) {
+            if (!(Test-Path (Join-Path $out $file))) { throw "Thiếu file đầu ra: $file" }
+          }
+          Get-ChildItem $out | Select-Object Name, Length
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GumballZ-iPhone-FF-win-x64
+          path: outputs/GumballZ-iPhone-FF-win-x64
+          if-no-files-found: error

@@ -1,0 +1,5 @@
+=== GumballZ iPhone FF - push len GitHub === 
+Initialized empty Git repository in C:/Users/hungn/Downloads/GumballZ-iPhone-FF-v0.1.1-source/.git/
+From https://github.com/nughnguyen/GumbalLZ_PCM
+ * branch            main       -> FETCH_HEAD
+ * [new branch]      main       -> origin/main

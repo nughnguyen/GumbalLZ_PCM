@@ -1,0 +1,110 @@
+# Build GumballZ iPhone FF (Windows x64): lõi mirror C++ + app WPF + bridge chạm Python.
+# Chạy qua Build.cmd ở thư mục gốc để luôn có log và cửa sổ không tự đóng khi lỗi.
+[CmdletBinding()]
+param(
+    [string]$Dotnet = 'dotnet',
+    [string]$Python = 'python',
+    [switch]$SkipBridge,
+    [string]$OutputDirectory
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+if (!$OutputDirectory) {
+    $OutputDirectory = Join-Path $root 'outputs/GumballZ-iPhone-FF-win-x64'
+}
+$OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
+
+Push-Location -LiteralPath $root
+try {
+    # Repo chi chua text: tai libusb/payload driver chinh thuc + kiem hash,
+    # sinh .lib tu .def va icon truoc khi build (can mang lan dau).
+    & (Join-Path $PSScriptRoot 'fetch-binaries.ps1') -Python $Python
+
+    Write-Host '=== 1/4 Build lõi mirror C++ (iPhoneMirror.Core.dll) ==='
+    cmake --preset windows-x64
+    if ($LASTEXITCODE) { throw 'CMake configure thất bại.' }
+    cmake --build --preset windows-x64-release --target iPhoneMirror.Core iPhoneMirror.UsbConfigurationSwitch
+    if ($LASTEXITCODE) { throw 'Build lõi C++ thất bại.' }
+    $nativeDirectory = Join-Path $root 'build/native/src/Core/Release'
+
+    Write-Host '=== 2/4 Publish app WPF ==='
+    & $Dotnet publish 'src/GumballZiPhoneFF/GumballZiPhoneFF.csproj' -c Release -r win-x64 --self-contained true -o $OutputDirectory
+    if ($LASTEXITCODE) { throw 'dotnet publish thất bại.' }
+
+    if (!$SkipBridge) {
+        Write-Host '=== 3/4 Đóng gói bridge chạm Python (PyInstaller) ==='
+        $venv = Join-Path $root 'build/bridge-venv'
+        $venvPython = Join-Path $venv 'Scripts/python.exe'
+        if (!(Test-Path -LiteralPath $venvPython -PathType Leaf)) {
+            & $Python -m venv $venv
+            if ($LASTEXITCODE) { throw 'Tạo venv cho bridge thất bại.' }
+        }
+        & $venvPython -m pip install --disable-pip-version-check --requirement 'bridge/requirements.txt'
+        if ($LASTEXITCODE) { throw 'Cài dependency cho bridge thất bại.' }
+        # PyInstaller cần 2 DLL USB nằm trong _internal; spec lấy từ bridge/native.
+        $bridgeNative = Join-Path $root 'bridge/native'
+        New-Item -ItemType Directory -Path $bridgeNative -Force | Out-Null
+        Copy-Item -LiteralPath 'src/DriverInstaller/Assets/libusb-win32-1.2.6.0/amd64/libusb0.dll' -Destination $bridgeNative -Force
+        Copy-Item -LiteralPath 'third_party/libusb/bin/x64/libusb-1.0.dll' -Destination $bridgeNative -Force
+        Push-Location -LiteralPath (Join-Path $root 'bridge')
+        try {
+            & $venvPython -m PyInstaller --noconfirm --clean 'iUsbBridge.spec'
+            if ($LASTEXITCODE) { throw 'PyInstaller đóng gói bridge thất bại.' }
+        }
+        finally {
+            Pop-Location
+        }
+        $bridgeOut = Join-Path $OutputDirectory 'tools/iUsbBridge'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $bridgeOut) -Force | Out-Null
+        if (Test-Path -LiteralPath $bridgeOut) { Remove-Item -LiteralPath $bridgeOut -Recurse -Force }
+        Copy-Item -LiteralPath (Join-Path $root 'bridge/dist/iUsbBridge') -Destination $bridgeOut -Recurse -Force
+        if (!(Test-Path -LiteralPath (Join-Path $bridgeOut 'iUsbBridge.exe') -PathType Leaf)) {
+            throw 'Không thấy iUsbBridge.exe sau khi đóng gói.'
+        }
+    }
+    else {
+        Write-Host '=== 3/4 Bỏ qua bridge (-SkipBridge): app chỉ xem được hình, không gửi chạm ==='
+    }
+
+    Write-Host '=== 4/4 Gom file chạy kèm ==='
+    Copy-Item -LiteralPath @(
+        (Join-Path $nativeDirectory 'iPhoneMirror.Core.dll')
+        (Join-Path $nativeDirectory 'iPhoneMirror.UsbConfigurationSwitch.exe')
+        'third_party/libusb/bin/x64/libusb-1.0.dll'
+        'src/DriverInstaller/Assets/libusb-win32-1.2.6.0/amd64/libusb0.dll'
+        'LICENSE'
+        'THIRD_PARTY_NOTICES.md'
+        'README.md'
+    ) -Destination $OutputDirectory -Force
+
+    # Decoder AVC 4:4:4 tùy chọn của lõi gốc (LGPL), giữ nguyên như bản gốc.
+    $decoderDirectory = Join-Path $OutputDirectory 'Wireless'
+    $licenseDirectory = Join-Path $OutputDirectory 'licenses'
+    New-Item -ItemType Directory -Path $decoderDirectory, $licenseDirectory -Force | Out-Null
+    # Decoder AVC 4:4:4 la tuy chon (khong co DLL thi loi tu dung decoder
+    # MediaFoundation); chi copy khi file ton tai de build khong fail.
+    foreach ($decoderDll in @('avcodec-58.dll', 'avutil-56.dll')) {
+        $decoderPath = Join-Path $root "third_party/airplay-server/bin/x64/$decoderDll"
+        if (Test-Path -LiteralPath $decoderPath -PathType Leaf) {
+            Copy-Item -LiteralPath $decoderPath -Destination $decoderDirectory -Force
+        }
+        else {
+            Write-Host "Bo qua decoder tuy chon $decoderDll (khong co trong repo text-only)."
+        }
+    }
+    Copy-Item -LiteralPath @(
+        'third_party/airplay-server/LICENSE-FFMPEG-LGPL-2.1.txt'
+        'third_party/airplay-server/NOTICE-FFMPEG-BUILD.txt'
+        'third_party/airplay-server/SOURCE.md'
+    ) -Destination $decoderDirectory -Force
+    Copy-Item -LiteralPath 'third_party/libusb/COPYING' -Destination (Join-Path $licenseDirectory 'libusb-1.0.txt') -Force
+    Copy-Item -LiteralPath 'third_party/libusb-win32/COPYING_LGPL.txt' -Destination (Join-Path $licenseDirectory 'libusb0.txt') -Force
+    Copy-Item -LiteralPath 'bridge/LICENSE' -Destination (Join-Path $licenseDirectory 'iUsbBridge-recipe-LICENSE.txt') -Force
+
+    Write-Host ''
+    Write-Host "XONG. Chạy file này: $(Join-Path $OutputDirectory 'GumballZ-iPhone-FF.exe')"
+}
+finally {
+    Pop-Location
+}

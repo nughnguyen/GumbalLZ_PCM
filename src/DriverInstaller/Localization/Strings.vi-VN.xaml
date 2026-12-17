@@ -1,0 +1,55 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:system="clr-namespace:System;assembly=mscorlib">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Strings.en-US.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+    <system:String x:Key="AppTitle">Kiểm tra driver iPhone</system:String>
+    <system:String x:Key="CurrentDevice">Thiết bị</system:String>
+    <system:String x:Key="AppleUsbEnvironment">Driver USB Apple</system:String>
+    <system:String x:Key="CaptureFilterDriver">Bộ lọc USB của iPhone</system:String>
+    <system:String x:Key="Close">Đóng</system:String>
+    <system:String x:Key="Minimize">Thu nhỏ</system:String>
+    <system:String x:Key="Maximize">Phóng to hoặc khôi phục</system:String>
+    <system:String x:Key="DeviceNumberFormat">{0} (thiết bị {1})</system:String>
+    <system:String x:Key="AppleUsbDeviceFormat">Thiết bị Apple USB {0}</system:String>
+    <system:String x:Key="DeviceModelFormat">Mẫu máy {0}</system:String>
+    <system:String x:Key="AppleMobileDevice">Thiết bị Apple</system:String>
+    <system:String x:Key="AppleServiceStopped">Dịch vụ Apple Mobile Device Service đang dừng.</system:String>
+    <system:String x:Key="AppleServiceMissing">Máy đã có driver USB Apple nhưng còn thiếu Apple Mobile Device Service.</system:String>
+    <system:String x:Key="AppleUsbDriverMissing">Máy đã có Apple Mobile Device Service nhưng còn thiếu driver USB Apple.</system:String>
+    <system:String x:Key="AppleSupportMissing">Thiếu Apple Devices hoặc Apple Mobile Device Support.</system:String>
+    <system:String x:Key="AppleMuxUnknownListener">một tiến trình chưa rõ</system:String>
+    <system:String x:Key="AppleMuxPortConflict">Cổng 27015 đang được {0} sử dụng. Đóng ứng dụng đang dùng cổng này rồi quét lại.</system:String>
+    <system:String x:Key="LibUsbMissing">Thiếu driver libusb0.</system:String>
+    <system:String x:Key="LibUsbFilesMismatch">Thiếu tệp libusb0 hoặc phiên bản trên máy chưa khớp.</system:String>
+    <system:String x:Key="CaptureMissing">iPhone này chưa có bộ lọc USB.</system:String>
+    <system:String x:Key="HelpBrowserFailed">Bạn có thể tự mở địa chỉ {0}. Lỗi: {1}</system:String>
+    <system:String x:Key="ScanDrivers">Quét</system:String>
+    <system:String x:Key="ScanNoDevice">Cắm iPhone vào máy tính bằng cáp USB rồi mở khóa iPhone.</system:String>
+    <system:String x:Key="ScanChecking">Đang kiểm tra driver…</system:String>
+    <system:String x:Key="ScanFailed">Quét chưa hoàn tất. Hãy thử lại.</system:String>
+    <system:String x:Key="ScanReady">Đạt</system:String>
+    <system:String x:Key="ScanNeedsAttention">Cần xử lý</system:String>
+    <system:String x:Key="ScanUnavailable">Chưa xác minh được</system:String>
+    <system:String x:Key="ScanDownload">Tải driver</system:String>
+    <system:String x:Key="InstallOffline">Cài driver offline</system:String>
+    <system:String x:Key="OfflineInstallingAppleUsb">Đang cài driver USB Apple đi kèm…</system:String>
+    <system:String x:Key="OfflineAppleUsbRestart">Windows cần khởi động lại để đổi driver USB Apple. Sau khi khởi động lại, bấm Cài driver offline lần nữa.</system:String>
+    <system:String x:Key="OfflineAppleUsbFailed">Windows chưa cài được driver USB Apple (mã {0}).</system:String>
+    <system:String x:Key="OfflineAppleUsbPackageUnavailable">Gói driver USB Apple đi kèm bị thiếu hoặc hỏng. Chạy lại Setup để khôi phục.</system:String>
+    <system:String x:Key="OfflineApplePackageUnavailable">Windows chưa xác minh được bộ cài Apple hoặc tệp đang thiếu. Kiểm tra AppleMobileDeviceSupport64.msi trong thư mục drivers.</system:String>
+    <system:String x:Key="OfflineInstallingFilter">Đang cài bộ lọc USB cho iPhone đã chọn…</system:String>
+    <system:String x:Key="OfflineInstallReady">Driver đã sẵn sàng.</system:String>
+    <system:String x:Key="OfflineInstallBusy">Đang có một lượt cài driver khác. Thử lại khi lượt đó hoàn tất.</system:String>
+    <system:String x:Key="OfflineInstallFailed">Cài driver chưa hoàn tất. Xem kết quả quét rồi thử lại.</system:String>
+    <system:String x:Key="AppleSupportInstallingCompatibility">Đang cài dịch vụ kết nối iPhone của Apple…</system:String>
+    <system:String x:Key="AppleSupportVerifying">Đang xác minh driver và dịch vụ kết nối iPhone của Apple…</system:String>
+    <system:String x:Key="AppleSupportStartingService">Đang khởi động dịch vụ kết nối iPhone…</system:String>
+    <system:String x:Key="AppleRestartRequired">Khởi động lại PC để hoàn tất cài driver Apple. Nhật ký ở {0}.</system:String>
+    <system:String x:Key="DriverFilterInstalledReconnect">Bộ lọc USB đã được cài. Rút cáp rồi cắm lại iPhone để hoàn tất.</system:String>
+    <system:String x:Key="UacCancelled">Đã hủy yêu cầu quyền quản trị.</system:String>
+    <system:String x:Key="ScanCheckUsbBinding">Windows chưa nhận đúng driver USB của iPhone. Rút cáp, cắm lại rồi quét lại.</system:String>
+    <system:String x:Key="ScanReconnect">Rút cáp, cắm lại iPhone rồi quét để kiểm tra bộ lọc.</system:String>
+    <system:String x:Key="ScanDeviceCheckFailed">Chưa đọc được thông tin thiết bị. Hãy cắm lại iPhone rồi bấm Quét.</system:String>
+</ResourceDictionary>

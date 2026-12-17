@@ -1,0 +1,22 @@
+build/
+outputs/
+bridge/dist/
+bridge/build/
+bridge/native/
+build-log.txt
+__pycache__/
+*.user
+.vs/
+
+# Binary tai/sinh luc build boi scripts/fetch-binaries.ps1 (repo text-only)
+third_party/libusb/bin/
+third_party/libusb/lib/
+third_party/libusb-win32/lib/
+third_party/airplay-server/bin/
+src/DriverInstaller/Assets/libusb-win32-1.2.6.0/amd64/
+src/DriverInstaller/Assets/libusb-win32-1.2.6.0/x86/
+src/GumballZiPhoneFF/Assets/GumballZ.ico
+*.exp
+
+bin/
+obj/
