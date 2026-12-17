@@ -37,8 +37,21 @@ function Get-PinnedFile([string]$Url, [string]$FileName, [string]$Sha256,
         Remove-Item -LiteralPath $dest -Force
     }
     Write-Host "  Tai $Url"
+    # SourceForge tra trang HTML trung gian (khong phai zip) cho User-Agent
+    # cua PowerShell/trinh duyet, hash moi lan mot khac va giai nen that bai
+    # (da gap tren GitHub Actions 17/12/2026). UA dang curl thi nhan dung
+    # file that, hash khop ban ghim. Uu tien curl.exe co san tren Windows
+    # 10/11 va runner Actions, du phong Invoke-WebRequest voi UA curl.
+    $curlExe = Get-Command 'curl.exe' -ErrorAction SilentlyContinue
     try {
-        Invoke-WebRequest -Uri $Url -OutFile $dest -UseBasicParsing
+        if ($curlExe) {
+            & $curlExe.Source -L --fail --retry 3 -A 'curl/8.5.0' -o $dest $Url
+            if ($LASTEXITCODE) { throw "curl.exe thoat ma $LASTEXITCODE" }
+        }
+        else {
+            Invoke-WebRequest -Uri $Url -OutFile $dest -UseBasicParsing `
+                -UserAgent 'curl/8.5.0'
+        }
     }
     catch {
         throw "Khong tai duoc $Url ($($_.Exception.Message)). Kiem tra mang roi build lai."
@@ -129,7 +142,7 @@ try {
     }
     catch {
         Remove-Item -LiteralPath $win32Archive -Force -ErrorAction SilentlyContinue
-        throw "Giai nen libusb-win32-bin-1.2.6.0.zip that bai ($($_.Exception.Message)). Da xoa cache, build lai de tai tu mirror khac."
+        throw "Giai nen libusb-win32-bin-1.2.6.0.zip that bai: $($_ | Out-String). Da xoa cache, build lai de tai tu mirror khac."
     }
     $win32Bin = Join-Path $win32Extract 'libusb-win32-bin-1.2.6.0/bin'
     $payloadDir = Join-Path $root 'src/DriverInstaller/Assets/libusb-win32-1.2.6.0'
