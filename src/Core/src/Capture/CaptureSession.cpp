@@ -294,9 +294,10 @@ public:
     [[nodiscard]] std::string endpoint_diagnostic() const override {
         const auto& e = connection_.endpoints();
         return std::format(
-            "configuration={} interface={} alt={} ep_in=0x{:02x} ep_out=0x{:02x}",
+            "configuration={} interface={} alt={} ep_in=0x{:02x} ep_out=0x{:02x} ep_source={}",
             e.configuration, e.interface_number, e.alternate_setting,
-            e.bulk_in, e.bulk_out);
+            e.bulk_in, e.bulk_out,
+            e.from_descriptor ? "descriptor" : "conventional");
     }
 private:
     Connection connection_;
@@ -2318,16 +2319,12 @@ void CaptureSession::run(std::stop_token stop_token) noexcept {
         auto last_startup_resend = std::chrono::steady_clock::now();
         const auto startup_diagnostic = [&] {
             return std::format(
-                "state={} usb_bytes={} packets={} ping={} sync={} async={} "
-                "reply={} unknown={} cwpa={} cvrp={} need_sent={} "
-                "audio_packets={} ping_resends={} hpd1_resends={} "
-                "need_resends={} empty_reads={} {} kick={} ping_write_error={} "
-                "clear_halt_error={} trace=[{}]",
-                static_cast<int>(protocol.state()), startup_usb_bytes,
-                startup_packets, startup_ping, startup_sync, startup_async,
-                startup_reply, startup_unknown, protocol.cwpa_seen(),
-                protocol.cvrp_seen(), protocol.need_sent(),
-                protocol.audio_packets(), ping_resends, hpd1_resends,
+                "usb_bytes={} packets={} ping={} cwpa={} cvrp={} need_sent={} "
+                "ping_resends={} hpd1_resends={} need_resends={} empty_reads={} "
+                "{} kick={} ping_write_error={} clear_halt_error={} trace=[{}]",
+                startup_usb_bytes, startup_packets, startup_ping,
+                protocol.cwpa_seen(), protocol.cvrp_seen(),
+                protocol.need_sent(), ping_resends, hpd1_resends,
                 need_resends, startup_empty_reads,
                 usb ? usb->endpoint_diagnostic() : std::string{"endpoint=unknown"},
                 last_kick_result, last_ping_write_error, last_clear_halt_error,
@@ -2595,7 +2592,7 @@ void CaptureSession::run(std::stop_token stop_token) noexcept {
                         last_kick_result = sanitize_diag(error.what());
                     }
                     try {
-                        usb->write(quicktime::make_ping(), 1000);
+                        usb->write(quicktime::make_ping(), 2000);
                         last_ping_write_error = "none";
                     } catch (const std::exception& error) {
                         last_ping_write_error = sanitize_diag(error.what());

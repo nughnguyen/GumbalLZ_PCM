@@ -20,6 +20,7 @@ struct UsbEndpointSet {
     std::uint8_t bulk_out{};
     std::uint16_t bulk_in_packet_size{};
     std::uint16_t bulk_out_packet_size{};
+    bool from_descriptor{};
 };
 
 struct AppleUsbDevice {

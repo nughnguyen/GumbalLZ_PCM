@@ -77,7 +77,7 @@ public struct DeviceInfo
     public string OsVersion;
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
     public string ConnectionType;
-    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 384)]
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 512)]
     public string Status;
 }
 
@@ -119,7 +119,7 @@ public struct CaptureStatus
     public CaptureFailureKind FailureKind;
     public CaptureFailureStage FailureStage;
     public int ErrorCode;
-    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 384)]
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 512)]
     public string Message;
 }
 

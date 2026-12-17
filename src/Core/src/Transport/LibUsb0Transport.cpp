@@ -709,6 +709,7 @@ UsbEndpointSet select_best_quicktime_endpoints(
             selected = candidate;
         }
     }
+    if (selected.configuration != 0) selected.from_descriptor = true;
     return selected;
 }
 
@@ -882,6 +883,7 @@ UsbEndpointSet parse_libusb0_quicktime_configuration(
 
     UsbEndpointSet candidate;
     candidate.configuration = expected_configuration;
+    candidate.from_descriptor = true;
     bool in_quicktime_interface{};
     for (std::size_t offset{}; offset + 2 <= descriptor.size();) {
         const auto length = descriptor[offset];
@@ -1236,14 +1238,37 @@ void LibUsb0Connection::write(std::span<const std::uint8_t> source, unsigned tim
     if (!handle || source.empty())
         throw std::invalid_argument("invalid QuickTime USB write");
     std::size_t offset{};
+    bool reset_retried{};
     while (offset < source.size()) {
         const int count = usb_bulk_write(handle, endpoints_.bulk_out,
             reinterpret_cast<char*>(const_cast<std::uint8_t*>(source.data() + offset)),
             static_cast<int>(std::min<std::size_t>(source.size() - offset, INT_MAX)),
             static_cast<int>(timeout_ms));
-        if (count <= 0)
+        if (count <= 0) {
+            const auto win32_error = GetLastError();
+            const std::string detail = usb_strerror();
+            // A halted/stale OUT pipe after the self-selected QuickTime
+            // configuration can fail every write while control transfers
+            // still succeed (seen on iOS 27: kick ok, PING write fails,
+            // zero bytes back). Reset the pipe once and retry the same
+            // bytes before giving up.
+            if (!reset_retried) {
+                reset_retried = true;
+                const int reset_result = usb_resetep(handle, endpoints_.bulk_out);
+                const int clear_result = usb_clear_halt(handle, endpoints_.bulk_out);
+                logging::write(logging::Level::Warning, "usb", std::format(
+                    "quicktime_bulk_write_retry ep_out=0x{:02x} first_result={} "
+                    "win32_error={} detail={} resetep={} clear_halt={}",
+                    endpoints_.bulk_out, count, win32_error, detail,
+                    reset_result, clear_result));
+                continue;
+            }
             throw std::runtime_error(std::format(
-                "QuickTime bulk write: libusb0 error {}", count));
+                "QuickTime bulk write failed ep_out=0x{:02x} bytes={} "
+                "libusb0_result={} win32_error={} detail={}",
+                endpoints_.bulk_out, source.size() - offset, count,
+                win32_error, detail));
+        }
         offset += static_cast<std::size_t>(count);
     }
 }
@@ -1251,8 +1276,19 @@ void LibUsb0Connection::write(std::span<const std::uint8_t> source, unsigned tim
 void LibUsb0Connection::clear_halt() {
     std::unique_lock lock(api_mutex);
     if (!handle_) return;
-    if (usb_clear_halt(handle_, endpoints_.bulk_in) < 0) throw_last_error("clear QuickTime IN halt");
-    if (usb_clear_halt(handle_, endpoints_.bulk_out) < 0) throw_last_error("clear QuickTime OUT halt");
+    // usb_resetep aborts pending transfers and resets the pipe toggle;
+    // clear_halt alone does not revive a stale pipe table left by the
+    // configuration switch. Run both, on both endpoints, and surface
+    // every result instead of stopping at the first failure.
+    const int reset_in = usb_resetep(handle_, endpoints_.bulk_in);
+    const int reset_out = usb_resetep(handle_, endpoints_.bulk_out);
+    const int clear_in = usb_clear_halt(handle_, endpoints_.bulk_in);
+    const int clear_out = usb_clear_halt(handle_, endpoints_.bulk_out);
+    if (reset_in < 0 || reset_out < 0 || clear_in < 0 || clear_out < 0)
+        throw std::runtime_error(std::format(
+            "reset QuickTime pipes reset_in={} reset_out={} clear_in={} "
+            "clear_out={} detail={}",
+            reset_in, reset_out, clear_in, clear_out, usb_strerror()));
 }
 
 void LibUsb0Connection::recover_handshake() {

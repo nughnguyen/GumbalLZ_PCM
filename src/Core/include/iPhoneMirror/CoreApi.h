@@ -24,7 +24,7 @@ constexpr std::size_t MaxName = 128;
 constexpr std::size_t MaxProductType = 64;
 constexpr std::size_t MaxOsVersion = 32;
 constexpr std::size_t MaxConnectionType = 32;
-constexpr std::size_t MaxStatus = 384;
+constexpr std::size_t MaxStatus = 512;
 constexpr std::size_t MaxDiagnostic = 512;
 constexpr std::size_t MaxMediaUrl = 16384;
 
