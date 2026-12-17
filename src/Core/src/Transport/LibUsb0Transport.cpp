@@ -34,7 +34,7 @@ constexpr auto LibUsb0TransientReadDelay = std::chrono::milliseconds(50);
 // a genuinely busy interface and is the only claim failure that can be
 // repaired with one descriptor-verified SET_CONFIGURATION.
 constexpr int LibUsb0InvalidConfiguration = -22;
-constexpr auto ActivatedDescriptorTimeout = std::chrono::seconds(5);
+constexpr auto ActivatedDescriptorTimeout = std::chrono::seconds(10);
 constexpr auto ActivatedDescriptorProbeInterval = std::chrono::milliseconds(100);
 constexpr std::size_t MaximumConfigurationDescriptorBytes = 64U * 1024U;
 // libusb-win32 keeps a process-global bus/device list. Configuration, discovery
@@ -354,8 +354,16 @@ HandleConfigurationObservation observe_handle_configuration(
         if (observation.last_descriptor_result < USB_DT_CONFIG_SIZE) continue;
         descriptor.resize((std::min)(descriptor.size(),
             static_cast<std::size_t>(observation.last_descriptor_result)));
-        const auto endpoints = parse_libusb0_quicktime_configuration(
+        auto endpoints = parse_libusb0_quicktime_configuration(
             descriptor, expected_configuration);
+        if (endpoints.configuration == 0 && descriptor.size() > 5) {
+            // The expected value is a guess (highest+1) made before the
+            // hidden configuration was exposed. The exact serial was
+            // already verified on this handle, and subclass 0x2A is unique
+            // to QuickTime, so accept the descriptor's own value.
+            endpoints = parse_libusb0_quicktime_configuration(
+                descriptor, descriptor[5]);
+        }
         if (endpoints.configuration != 0) {
             observation.endpoints = endpoints;
             break;
@@ -1038,6 +1046,8 @@ LibUsb0Connection LibUsb0Connection::open_quicktime(
             ActivatedDescriptorTimeout;
         HandleConfigurationObservation observation;
         unsigned probes{};
+        unsigned set_configuration_attempts{};
+        int last_set_configuration_result{};
         do {
             if (options.stop_token.stop_requested())
                 fail("cancelled while waiting for the activated QuickTime descriptor");
@@ -1062,15 +1072,44 @@ LibUsb0Connection LibUsb0Connection::open_quicktime(
                     selected_info.active_configuration));
                 break;
             }
+            // Activation only exposes the hidden configuration; somebody
+            // still has to select it. usbmuxd/Apple's service normally does
+            // that, but when the Apple service is stopped the device stays
+            // on the normal configuration forever. Select it ourselves on
+            // this exact-serial handle, then keep probing for the commit.
+            if (observation.endpoints.configuration != 0 &&
+                observation.active_configuration_known &&
+                observation.active_configuration !=
+                    observation.endpoints.configuration &&
+                options.allow_configuration_initialization &&
+                set_configuration_attempts < 3) {
+                ++set_configuration_attempts;
+                last_set_configuration_result = usb_set_configuration(
+                    connection.handle_, observation.endpoints.configuration);
+                logging::write(std::format(
+                    "libusb0_select_quicktime_configuration attempt={} configuration={} active_before={} result={} detail={}",
+                    set_configuration_attempts,
+                    observation.endpoints.configuration,
+                    observation.active_configuration,
+                    last_set_configuration_result, usb_strerror()));
+                if (last_set_configuration_result >= 0)
+                    std::this_thread::sleep_for(
+                        std::chrono::milliseconds(250));
+            }
             if (std::chrono::steady_clock::now() >= deadline) {
                 fail(std::format(
                     "activated QuickTime descriptor/configuration was not committed within {} ms "
-                    "(probes={}, configurations={}, active_configuration={}, active_known={}, last_descriptor_result={})",
+                    "(expected={}, descriptor_configuration={}, active_configuration={}, "
+                    "configurations={}, probes={}, set_configuration_attempts={}, "
+                    "last_set_configuration_result={}, last_descriptor_result={})",
                     std::chrono::duration_cast<std::chrono::milliseconds>(
                         ActivatedDescriptorTimeout).count(),
-                    probes, observation.configuration_count,
+                    identity.expected_quicktime_configuration,
+                    observation.endpoints.configuration,
                     observation.active_configuration,
-                    observation.active_configuration_known,
+                    observation.configuration_count, probes,
+                    set_configuration_attempts,
+                    last_set_configuration_result,
                     observation.last_descriptor_result));
             }
             std::this_thread::sleep_for(ActivatedDescriptorProbeInterval);

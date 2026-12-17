@@ -384,6 +384,18 @@ int wmain(int argc, wchar_t** argv) {
         usb_close(handle);
         return 20;
     }
+    // The hidden QuickTime configuration can already be exposed while the
+    // normal configuration is still active (nobody selected it because the
+    // Apple service is stopped). Sending 0x52 again produces no PnP
+    // transition, so report "already exposed" and let the caller select the
+    // configuration itself instead of stalling for the full timeout.
+    if (operation == L"activate" &&
+        quicktime_descriptor_matches(*selected_device, expected_configuration)) {
+        std::cout << "quicktime_descriptor_already_exposed active_configuration="
+                  << static_cast<unsigned>(active_configuration) << '\n';
+        usb_close(handle);
+        return 20;
+    }
     if (operation == L"restore" &&
         active_configuration != expected_configuration) {
         usb_close(handle);
