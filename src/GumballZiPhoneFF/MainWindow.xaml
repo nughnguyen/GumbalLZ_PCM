@@ -117,8 +117,8 @@
                           VerticalContentAlignment="Center" Margin="0,0,14,0"
                           SelectionChanged="Mode_Changed"
                           AutomationProperties.Name="Chế độ chiếu">
-                    <ComboBoxItem Content="AirPlay (Wi-Fi)" Tag="airplay" IsSelected="True" />
-                    <ComboBoxItem Content="USB QuickTime" Tag="usb" />
+                    <ComboBoxItem Content="USB QuickTime" Tag="usb" IsSelected="True" />
+                    <ComboBoxItem Content="AirPlay (Wi-Fi)" Tag="airplay" />
                 </ComboBox>
                 <Label Content="Thiết bị" Target="{Binding ElementName=Devices}"
                        Foreground="{StaticResource MutedBrush}" Padding="0,0,9,0"

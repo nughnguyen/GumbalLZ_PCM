@@ -115,11 +115,22 @@ try {
 
     # Bo nhan AirPlay UxPlay portable (fetch-binaries da tai + kiem hash):
     # app khoi chay airplay/uxplay-windows.exe o che do AirPlay (Wi-Fi).
-    $uxplaySource = Join-Path $root 'build/downloads/uxplay-windows-2.0.0.1736'
+    $uxplayExtract = Join-Path $root 'build/downloads/uxplay-windows-2.0.0.1736'
     $airplayDirectory = Join-Path $OutputDirectory 'airplay'
-    if (!(Test-Path -LiteralPath (Join-Path $uxplaySource 'uxplay-windows.exe') -PathType Leaf)) {
-        throw 'Thiếu bộ nhận AirPlay UxPlay (build/downloads/uxplay-windows-2.0.0.1736). Chạy lại build để fetch-binaries tải.'
+    $uxplayExe = $null
+    if (Test-Path -LiteralPath $uxplayExtract) {
+        $uxplayExe = Get-ChildItem -LiteralPath $uxplayExtract -Recurse -Filter 'uxplay-windows.exe' -File |
+            Select-Object -First 1
     }
+    if (!$uxplayExe) {
+        $listing = if (Test-Path -LiteralPath $uxplayExtract) {
+            (Get-ChildItem -LiteralPath $uxplayExtract -Recurse -File |
+                Select-Object -First 40 -ExpandProperty FullName) -join "`n"
+        } else { '(thu muc khong ton tai)' }
+        throw "Thiếu bộ nhận AirPlay UxPlay trong $uxplayExtract. File thực tế:`n$listing"
+    }
+    $uxplaySource = $uxplayExe.DirectoryName
+    Write-Host "  AirPlay UxPlay: copy tu $uxplaySource"
     if (Test-Path -LiteralPath $airplayDirectory) {
         Remove-Item -LiteralPath $airplayDirectory -Recurse -Force
     }

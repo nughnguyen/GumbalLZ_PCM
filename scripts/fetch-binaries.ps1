@@ -210,17 +210,58 @@ try {
     if (Test-Path -LiteralPath $uxplayExtract) {
         Remove-Item -LiteralPath $uxplayExtract -Recurse -Force
     }
-    try {
-        Expand-Archive -LiteralPath $uxplayArchive -DestinationPath $uxplayExtract -Force
+    New-Item -ItemType Directory -Path $uxplayExtract -Force | Out-Null
+    $uxplaySize = (Get-Item -LiteralPath $uxplayArchive).Length
+    Write-Host "  UxPlay zip: $uxplaySize byte, dang giai nen vao $uxplayExtract"
+    # Expand-Archive (PS 5.1) cham/de loi voi zip 109 MB/170 file tren
+    # runner; uu tien tar.exe/7z co san, Expand-Archive la du phong cuoi.
+    $extracted = $false
+    $tarExe = Get-Command 'tar.exe' -ErrorAction SilentlyContinue
+    if ($tarExe) {
+        & $tarExe.Source -xf $uxplayArchive -C $uxplayExtract
+        if (!$LASTEXITCODE) { $extracted = $true }
+        else { Write-Host "  tar.exe giai nen loi ma $LASTEXITCODE, thu cach khac." }
     }
-    catch {
-        Remove-Item -LiteralPath $uxplayArchive -Force -ErrorAction SilentlyContinue
-        throw "Giai nen uxplay-windows-2.0.0.1736.zip that bai: $($_ | Out-String). Da xoa cache, build lai de tai lai."
-    }
-    foreach ($required in @('uxplay-windows.exe', 'mDNSResponder.exe', 'LICENSE.rtf')) {
-        if (!(Test-Path -LiteralPath (Join-Path $uxplayExtract $required) -PathType Leaf)) {
-            throw "Thieu $required trong goi uxplay-windows portable."
+    if (!$extracted) {
+        $sevenZip = Get-Command '7z' -ErrorAction SilentlyContinue
+        if (!$sevenZip) {
+            $candidate = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) { $sevenZip = Get-Item $candidate }
         }
+        if ($sevenZip) {
+            & $sevenZip.Source x $uxplayArchive "-o$uxplayExtract" -y | Out-Null
+            if (!$LASTEXITCODE) { $extracted = $true }
+            else { Write-Host "  7z giai nen loi ma $LASTEXITCODE, thu Expand-Archive." }
+        }
+    }
+    if (!$extracted) {
+        try {
+            Expand-Archive -LiteralPath $uxplayArchive -DestinationPath $uxplayExtract -Force
+            $extracted = $true
+        }
+        catch {
+            Remove-Item -LiteralPath $uxplayArchive -Force -ErrorAction SilentlyContinue
+            throw "Giai nen uxplay-windows-2.0.0.1736.zip that bai: $($_ | Out-String). Da xoa cache, build lai de tai lai."
+        }
+    }
+    # Cau truc zip da kiem chung: phang, exe o goc. Van do de quy de neu
+    # ban sau boc them thu muc con thi build khong gay; in danh sach file
+    # thuc te khi thieu de lan sau nhin log la biet.
+    $uxplayExe = Get-ChildItem -LiteralPath $uxplayExtract -Recurse -Filter 'uxplay-windows.exe' -File |
+        Select-Object -First 1
+    if (!$uxplayExe) {
+        $listing = (Get-ChildItem -LiteralPath $uxplayExtract -Recurse -File |
+            Select-Object -First 40 -ExpandProperty FullName) -join "`n"
+        throw "Thieu uxplay-windows.exe trong goi portable. File thuc te:`n$listing"
+    }
+    $uxplayRoot = $uxplayExe.DirectoryName
+    foreach ($required in @('mDNSResponder.exe', 'LICENSE.rtf')) {
+        if (!(Test-Path -LiteralPath (Join-Path $uxplayRoot $required) -PathType Leaf)) {
+            throw "Thieu $required canh uxplay-windows.exe tai $uxplayRoot."
+        }
+    }
+    if ($uxplayRoot -ne $uxplayExtract) {
+        Write-Host "  UxPlay nam trong thu muc con: $uxplayRoot (build.ps1 se do de quy)"
     }
     # compile_commands.json la file build thua, khong can trong artifact.
     Remove-Item -LiteralPath (Join-Path $uxplayExtract 'compile_commands.json') `

@@ -263,8 +263,10 @@ int wmain(int argc, wchar_t** argv) {
     if (argc != 5 && argc != 6) return 21;
     const std::wstring_view operation(argv[1]);
     if (operation != L"activate" && operation != L"restore" &&
-        operation != L"inspect" && operation != L"reconnect") return 22;
-    if (argc == 6 && operation != L"reconnect") return 21;
+        operation != L"inspect" && operation != L"reconnect" &&
+        operation != L"reenumerate") return 22;
+    if (argc == 6 && operation != L"reconnect" &&
+        operation != L"reenumerate") return 21;
     const auto expected_serial = normalize(narrow_ascii(argv[2]));
     if (expected_serial.empty()) return 23;
     const auto expected_topology = narrow_ascii(argv[4]);
@@ -283,6 +285,18 @@ int wmain(int argc, wchar_t** argv) {
         static_cast<std::uint8_t>(parsed_configuration);
 
     // This path never opens a phone interface or enters the legacy USB API.
+    if (operation == L"reenumerate") {
+        std::uint64_t deadline{};
+        if (argc == 6) {
+            try {
+                std::size_t consumed{};
+                deadline = std::stoull(argv[5], &consumed);
+                if (consumed != std::wstring_view(argv[5]).size() || deadline == 0)
+                    return 24;
+            } catch (...) { return 24; }
+        }
+        return reenumerate_selected_apple_usb(expected_serial, deadline);
+    }
     if (operation == L"reconnect") {
         std::uint64_t deadline{};
         if (argc == 6) {

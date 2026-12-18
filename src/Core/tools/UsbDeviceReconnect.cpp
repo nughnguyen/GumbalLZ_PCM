@@ -198,3 +198,58 @@ int reconnect_selected_apple_usb(std::string_view serial, std::uint64_t deadline
     if (!ok) return error == ERROR_ACCESS_DENIED ? 44 : 45;
     return cycle.StatusReturned == 0 ? 0 : 45;
 }
+
+int reenumerate_selected_apple_usb(std::string_view serial, std::uint64_t deadline) {
+    const auto wanted = canonical_serial(serial);
+    if (wanted.empty()) return 23;
+    SID_IDENTIFIER_AUTHORITY authority = SECURITY_NT_AUTHORITY;
+    PSID administrators{};
+    BOOL elevated{};
+    if (!AllocateAndInitializeSid(&authority, 2, SECURITY_BUILTIN_DOMAIN_RID,
+            DOMAIN_ALIAS_RID_ADMINS, 0, 0, 0, 0, 0, 0, &administrators)) return 44;
+    const bool checked = CheckTokenMembership(nullptr, administrators, &elevated) != FALSE;
+    FreeSid(administrators);
+    if (!checked || !elevated) return 44;
+    const auto local_deadline = GetTickCount64() + 10000;
+    deadline = deadline == 0 ? local_deadline : (std::min)(deadline, local_deadline);
+    const auto find_parent = [&]() -> DEVINST {
+        const auto raw = SetupDiGetClassDevsW(nullptr, nullptr, nullptr,
+            DIGCF_ALLCLASSES | DIGCF_PRESENT);
+        if (raw == INVALID_HANDLE_VALUE) return 0;
+        std::unique_ptr<void, InfoCloser> info(raw);
+        DEVINST found{};
+        for (DWORD index{};; ++index) {
+            SP_DEVINFO_DATA data{.cbSize = sizeof(data)};
+            if (!SetupDiEnumDeviceInfo(raw, index, &data)) break;
+            wchar_t id[MAX_DEVICE_ID_LEN]{};
+            if (!SetupDiGetDeviceInstanceIdW(raw, &data, id, MAX_DEVICE_ID_LEN, nullptr))
+                continue;
+            unsigned product{};
+            if (!matches_parent(id, wanted, product)) continue;
+            if (found != 0) return 0; // ambiguous: refuse
+            found = data.DevInst;
+        }
+        return found;
+    };
+    const DEVINST parent = find_parent();
+    if (!parent) return 40;
+    const CONFIGRET result = CM_Reenumerate_DevNode(parent, 0);
+    std::cout << "usb_reenumerate configret=" << result << '\n';
+    if (result != CR_SUCCESS) return 48;
+    // Wait until the parent is present and started again so the caller can
+    // reopen the device immediately.
+    while (GetTickCount64() < deadline) {
+        const DEVINST again = find_parent();
+        if (again) {
+            ULONG status{}, problem{};
+            if (CM_Get_DevNode_Status(&status, &problem, again, 0) == CR_SUCCESS &&
+                (status & DN_STARTED) != 0 && problem == 0) {
+                std::cout << "usb_reenumerate parent_started=true\n";
+                return 0;
+            }
+        }
+        Sleep(200);
+    }
+    std::cout << "usb_reenumerate parent_started=false\n";
+    return 49;
+}

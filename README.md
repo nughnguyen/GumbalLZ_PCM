@@ -46,6 +46,14 @@ trình quản lý driver USB và bridge chạm Python.
   cần mạng, có thể mất vài phút. Các lần sau nhanh hơn.
 - Nếu Windows chưa nhận iPhone: cài Apple Devices/iTunes (Apple Mobile
   Device Service), rồi bấm nút bánh răng trong app để kiểm tra driver USB.
+- Chế độ USB QuickTime (mặc định): khi bắt đầu chiếu app có thể hiện hộp
+  thoại quyền quản trị (UAC) một lần để Windows dựng lại nút giao diện USB
+  cho cấu hình QuickTime — bấm **Yes**. Nếu vẫn không lên hình, cài
+  **iTunes bản classic** từ Apple (kèm Apple Mobile Device Support, dịch vụ
+  tự chọn cấu hình QuickTime như thiết kế gốc; bản Apple Devices trên
+  Microsoft Store không có dịch vụ này):
+  https://support.apple.com/en-vn/106372 — cài xong khởi động lại Windows,
+  cắm cáp, mở khóa iPhone rồi chiếu lại. App không tự cài phần mềm này.
 
 ## Cách chơi
 

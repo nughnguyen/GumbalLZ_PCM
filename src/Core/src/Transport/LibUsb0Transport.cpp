@@ -184,7 +184,8 @@ DWORD run_configuration_helper(const AppleUsbIdentity& identity,
     return exit_code;
 }
 
-DWORD run_elevated_reconnect_helper(const AppleUsbIdentity& identity) {
+DWORD run_elevated_helper_operation(const AppleUsbIdentity& identity,
+    std::wstring_view operation) {
     std::wstring module_path(32768, L'\0');
     const auto length = GetModuleFileNameW(nullptr, module_path.data(),
         static_cast<DWORD>(module_path.size()));
@@ -197,7 +198,7 @@ DWORD run_elevated_reconnect_helper(const AppleUsbIdentity& identity) {
         throw std::runtime_error("USB reconnect helper is missing");
     // Consent has a deadline. A late accepted UAC prompt must not restart a
     // device after the cleanup operation has already expired.
-    const auto parameters = L"reconnect " + quote_process_argument(widen_ascii(identity.serial)) +
+    const auto parameters = std::wstring(operation) + L" " + quote_process_argument(widen_ascii(identity.serial)) +
         L" " + std::to_wstring(identity.expected_quicktime_configuration) + L" " +
         quote_process_argument(widen_ascii(identity.topology_id)) + L" " +
         std::to_wstring(GetTickCount64() + 60000);
@@ -207,7 +208,7 @@ DWORD run_elevated_reconnect_helper(const AppleUsbIdentity& identity) {
     execute.lpFile = helper.c_str();
     execute.lpParameters = parameters.c_str();
     execute.nShow = SW_HIDE;
-    logging::write("usb_reconnect action=administrator_consent_required");
+    logging::write(std::format("usb_elevated_helper operation={} action=administrator_consent_required", operation == L"reenumerate" ? "reenumerate" : "reconnect"));
     if (!ShellExecuteExW(&execute)) {
         const auto error = GetLastError();
         logging::write(logging::Level::Warning, "usb_reconnect",
@@ -223,8 +224,12 @@ DWORD run_elevated_reconnect_helper(const AppleUsbIdentity& identity) {
     // a phone filter or has child processes. Do not forcibly kill an elevated
     // process during a kernel port cycle. A timeout remains a failed restore.
     CloseHandle(execute.hProcess);
-    logging::write(std::format("usb_reconnect elevated_helper_exit={}", result));
+    logging::write(std::format("usb_elevated_helper operation={} exit={}", operation == L"reenumerate" ? "reenumerate" : "reconnect", result));
     return result;
+}
+
+DWORD run_elevated_reconnect_helper(const AppleUsbIdentity& identity) {
+    return run_elevated_helper_operation(identity, L"reconnect");
 }
 
 bool run_configuration_switch_helper(const AppleUsbIdentity& identity,
@@ -1142,6 +1147,56 @@ LibUsb0Connection LibUsb0Connection::open_quicktime(
     // table explicitly before claiming, even if the device already reports
     // the QuickTime configuration active (adopt path). Existing streamed
     // nodes without activation authorization keep the claim-only path.
+    // Self-selecting the QuickTime configuration leaves usbccgp's child
+    // nodes/pipe table built for the old configuration: claim succeeds and
+    // control transfers pass, but bulk OUT times out (-116). Ask PnP to
+    // re-enumerate the composite parent (elevated helper, one UAC prompt)
+    // so Windows rebuilds the interface nodes for the active QuickTime
+    // configuration, then reopen a fresh handle before claiming. Failure
+    // is non-fatal: fall through with a reopened handle and log the code.
+    int reenumerate_result = -999;
+    if (options.allow_configuration_initialization && descriptor_quicktime &&
+        selected_match_kind == AppleUsbMatchKind::Serial &&
+        !identity.serial.empty()) {
+        connection.close_unlocked();
+        reenumerate_result = static_cast<int>(
+            run_elevated_helper_operation(identity, L"reenumerate"));
+        logging::write(std::format(
+            "libusb0_reenumerate_before_claim result={}", reenumerate_result));
+        AppleUsbDevice reopened_info;
+        AppleUsbMatchKind reopened_kind{AppleUsbMatchKind::None};
+        struct usb_device* reopened = nullptr;
+        const auto reopen_deadline = std::chrono::steady_clock::now() +
+            std::chrono::seconds(10);
+        while (!reopened && std::chrono::steady_clock::now() < reopen_deadline) {
+            reopened = find_device(identity, &connection.handle_, false,
+                &reopened_info, &reopened_kind);
+            if (!reopened)
+                std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        }
+        if (!reopened || !connection.handle_)
+            fail(std::format(
+                "iPhone did not reappear after USB re-enumeration (reenumerate_result={})",
+                reenumerate_result));
+        selected_info = reopened_info;
+        selected_match_kind = reopened_kind;
+        connection.endpoints_ = endpoints_for(*reopened, QuickTimeSubclass);
+        logging::write(std::format(
+            "libusb0_reopen_after_reenumerate configuration={} interface={} active_configuration={} active_known={}",
+            connection.endpoints_.configuration,
+            connection.endpoints_.interface_number,
+            selected_info.active_configuration,
+            selected_info.active_configuration_known));
+        if (!connection.endpoints_.configuration ||
+            !is_libusb0_quicktime_configuration_active(selected_info))
+            fail(std::format(
+                "QuickTime configuration was not active after USB re-enumeration "
+                "(reenumerate_result={}, descriptor={}, active={}); "
+                "unplug/replug the cable and retry, or install iTunes classic "
+                "(Apple Mobile Device Support) so Apple's service selects the configuration",
+                reenumerate_result, connection.endpoints_.configuration,
+                selected_info.active_configuration));
+    }
     int select_config_result = -999;
     if (options.allow_configuration_initialization && descriptor_quicktime) {
         select_config_result = usb_set_configuration(connection.handle_,
@@ -1226,8 +1281,8 @@ LibUsb0Connection LibUsb0Connection::open_quicktime(
             connection.endpoints_.alternate_setting, usb_strerror()));
     }
     connection.open_diagnostic_ = std::format(
-        "backend=libusb0 select_config_result={} claim_result={} set_alt_result={}",
-        select_config_result, claim_result, set_alt_result);
+        "backend=libusb0 reenumerate_result={} select_config_result={} claim_result={} set_alt_result={}",
+        reenumerate_result, select_config_result, claim_result, set_alt_result);
     auto active_identity = make_apple_usb_identity(selected_info);
     if (active_identity.serial.empty()) active_identity.serial = identity.serial;
     connection.remember_active_identity(active_identity);
