@@ -119,7 +119,10 @@ try {
     Copy-Item -LiteralPath 'third_party/libusb-win32/COPYING_LGPL.txt' -Destination (Join-Path $licenseDirectory 'libusb0.txt') -Force
     Copy-Item -LiteralPath 'bridge/LICENSE' -Destination (Join-Path $licenseDirectory 'iUsbBridge-recipe-LICENSE.txt') -Force
 
-    # Bo nhan AirPlay UxPlay portable (fetch-binaries da tai + kiem hash):
+    # Bo nhan AirPlay UxPlay portable (fetch-binaries tai + kiem hash):
+    # AirPlay la che do PHU: thieu/loi copy chi CANH BAO, build van xanh,
+    # app bao thieu bo nhan khi user bam che do AirPlay.
+    try {
     # app khoi chay airplay/uxplay-windows.exe o che do AirPlay (Wi-Fi).
     $uxplayExtract = Join-Path $root 'build/downloads/uxplay-windows-2.0.0.1736'
     $airplayDirectory = Join-Path $OutputDirectory 'airplay'
@@ -133,7 +136,7 @@ try {
             (Get-ChildItem -LiteralPath $uxplayExtract -Recurse -File |
                 Select-Object -First 40 -ExpandProperty FullName) -join "`n"
         } else { '(thu muc khong ton tai)' }
-        throw "Thiếu bộ nhận AirPlay UxPlay trong $uxplayExtract. File thực tế:`n$listing"
+        throw "Thieu bo nhan AirPlay UxPlay trong $uxplayExtract. File thực tế:`n$listing"
     }
     $uxplaySource = $uxplayExe.DirectoryName
     Write-Host "  AirPlay UxPlay: copy tu $uxplaySource"
@@ -142,10 +145,18 @@ try {
     }
     Copy-Item -LiteralPath $uxplaySource -Destination $airplayDirectory -Recurse -Force
     if (!(Test-Path -LiteralPath (Join-Path $airplayDirectory 'LICENSE.rtf') -PathType Leaf)) {
-        throw 'Thiếu LICENSE.rtf của UxPlay trong artifact.'
+        throw 'Thieu LICENSE.rtf cua UxPlay trong artifact.'
     }
     Copy-Item -LiteralPath (Join-Path $airplayDirectory 'LICENSE.rtf') `
         -Destination (Join-Path $licenseDirectory 'UxPlay-LICENSE.rtf') -Force
+    }
+    catch {
+        Write-Host "  CANH BAO: khong dong goi duoc AirPlay UxPlay: $($_.Exception.Message)"
+        Write-Host '  Build van tiep tuc (USB QuickTime la che do chinh).'
+        if (Test-Path -LiteralPath $airplayDirectory) {
+            Remove-Item -LiteralPath $airplayDirectory -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
 
     Write-Host ''
     Write-Host "XONG. Chạy file này: $(Join-Path $OutputDirectory 'GumballZ-iPhone-FF.exe')"

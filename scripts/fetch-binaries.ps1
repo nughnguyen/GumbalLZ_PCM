@@ -203,6 +203,11 @@ try {
     Write-Host '  libusb0-dynamic.lib sinh tu libusb0.def OK'
 
     # --- UxPlay (AirPlay) portable x64: leapbtw/uxplay-windows ---
+    # AirPlay la che do PHU (USB QuickTime la chinh): moi loi tai/giai
+    # nen/kiem hash UxPlay chi CANH BAO, khong bao gio lam gay build.
+    # App tu bao thieu bo nhan khi user bam che do AirPlay ma khong co
+    # airplay/uxplay-windows.exe (AirPlayReceiver.Start).
+    try {
     # Ban beta3 moi nhat chi co asset arm64; ban on dinh 2.0.0.1736 co
     # portable zip x64 (uxplay-windows.exe Qt6 + GStreamer + mDNSResponder,
     # GPLv3, LICENSE.rtf trong zip). Ghim phien ban + SHA-256, giai nen
@@ -304,6 +309,11 @@ try {
     Remove-Item -LiteralPath (Join-Path $uxplayExtract 'compile_commands.json') `
         -Force -ErrorAction SilentlyContinue
     Write-Host '  UxPlay portable 2.0.0.1736 (uxplay-windows, GPLv3) OK'
+    }
+    catch {
+        Write-Host "  CANH BAO: khong chuan bi duoc AirPlay UxPlay: $($_.Exception.Message)"
+        Write-Host '  Build van tiep tuc (USB QuickTime la che do chinh); che do AirPlay se bao thieu bo nhan.'
+    }
 
     # --- Icon GumballZ: sinh bang Python thuan, khong commit file .ico ---
     $iconPath = Join-Path $root 'src/GumballZiPhoneFF/Assets/GumballZ.ico'

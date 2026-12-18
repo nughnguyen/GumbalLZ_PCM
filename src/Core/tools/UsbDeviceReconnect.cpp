@@ -15,6 +15,7 @@
 #include <cwchar>
 #include <iostream>
 #include <memory>
+#include <ranges>
 #include <string>
 #include <vector>
 
