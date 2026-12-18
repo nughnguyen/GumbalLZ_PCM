@@ -16,6 +16,35 @@
         <SolidColorBrush x:Key="CardBrush" Color="#171C26" />
         <SolidColorBrush x:Key="CardBorderBrush" Color="#262F42" />
         <SolidColorBrush x:Key="MutedBrush" Color="#93A3BB" />
+        <SolidColorBrush x:Key="SurfaceBrush" Color="#121722" />
+        <SolidColorBrush x:Key="InputBrush" Color="#1C2331" />
+        <SolidColorBrush x:Key="SuccessBrush" Color="#4ADE80" />
+        <SolidColorBrush x:Key="DangerBrush" Color="#F87171" />
+
+        <Style TargetType="ComboBox">
+            <Setter Property="Background" Value="{StaticResource InputBrush}" />
+            <Setter Property="Foreground" Value="#E8EDF5" />
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style TargetType="Slider">
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+        </Style>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource CardBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="Padding" Value="16,14" />
+        </Style>
+        <Style x:Key="StepRow" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="Foreground" Value="#C7D2E4" />
+            <Setter Property="Margin" Value="0,5" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
 
         <Style x:Key="BaseButton" TargetType="Button">
             <Setter Property="MinHeight" Value="36" />
@@ -129,6 +158,9 @@
                           ToolTip="{Binding SelectedItem.DisplayName, RelativeSource={RelativeSource Self}}"
                           ToolTipService.ShowOnDisabled="True"
                           AutomationProperties.Name="iPhone qua USB" />
+                <Button x:Name="SetupButton" Content="⚙ Setup driver 5 bước"
+                        Click="Setup_Click" Margin="8,0,0,0"
+                        ToolTip="Xoá driver cũ → Tin cậy → cài Apple USB → cài libusb → rút/cắm lại → quét kiểm tra" />
                 <Button x:Name="SettingsButton" Width="38" Padding="0" Margin="8,0,0,0"
                         ToolTip="Cài đặt driver USB" AutomationProperties.Name="Cài đặt driver USB"
                         Click="Settings_Click">
@@ -180,6 +212,10 @@
                                        LineHeight="20" TextWrapping="Wrap"
                                        Text="AirPlay: iPhone + PC cùng Wi-Fi, bấm Bắt đầu chiếu rồi trên iPhone mở Trung tâm điều khiển → Phản chiếu màn hình → chọn “GumballZ iPhone FF”.&#x0a;USB: cắm cáp, mở khóa, bấm Tin cậy, kiểm tra driver bằng nút bánh răng.&#x0a;Cả hai chế độ đều cắm cáp USB cho chạm, chờ “Chạm đã sẵn sàng” rồi F8 khóa chuột để chơi." />
                         </Border>
+                        <Button Content="⚙ Chạy setup driver 5 bước (lần đầu / khi lỗi USB)"
+                                Click="Setup_Click"
+                                Style="{StaticResource PrimaryButton}" Margin="0,16,0,0"
+                                HorizontalAlignment="Stretch" />
                     </StackPanel>
                 </Border>
                 <!-- Lớp phủ nhận chuột/phím và vẽ marker hiệu chỉnh, nằm trên hình mirror. -->
@@ -208,6 +244,44 @@
                         <Button Content="Đóng" Click="SupportClose_Click" Margin="0,16,0,0" />
                     </StackPanel>
                 </Border>
+
+                <Border x:Name="SetupPanel" Visibility="Collapsed" Background="#171C26"
+                        BorderBrush="#3A2E18" BorderThickness="1" CornerRadius="16"
+                        Padding="26" MaxWidth="520" HorizontalAlignment="Center"
+                        VerticalAlignment="Center">
+                    <StackPanel>
+                        <TextBlock Text="⚙ Setup driver 5 bước" FontSize="20" FontWeight="Bold"
+                                   Foreground="{StaticResource AccentBrush}" />
+                        <TextBlock Text="Đúng trình tự app PCM gốc: xoá driver cũ, tin cậy máy tính, cài driver Apple USB, cài libusb, rút cáp đợi 5 giây cắm lại, rồi quét kiểm tra lần cuối. Cắm cáp và mở khóa iPhone trước khi bắt đầu; Windows có thể hỏi quyền quản trị (UAC) vài lần, chọn Yes hết."
+                                   Foreground="#B4C0D2" TextWrapping="Wrap" Margin="0,10,0,6"
+                                   LineHeight="20" />
+                        <Border Style="{StaticResource Card}" Margin="0,8,0,0">
+                            <StackPanel>
+                                <TextBlock x:Name="Step1Status" Style="{StaticResource StepRow}"
+                                           Text="Bước 1 · Xoá driver/filter cũ" />
+                                <TextBlock x:Name="Step2Status" Style="{StaticResource StepRow}"
+                                           Text="Bước 2 · Bấm “Tin cậy” trên iPhone" />
+                                <TextBlock x:Name="Step3Status" Style="{StaticResource StepRow}"
+                                           Text="Bước 3 · Cài driver USB Apple" />
+                                <TextBlock x:Name="Step4Status" Style="{StaticResource StepRow}"
+                                           Text="Bước 4 · Cài driver Libusb (bộ lọc USB)" />
+                                <TextBlock x:Name="Step5Status" Style="{StaticResource StepRow}"
+                                           Text="Bước 5 · Rút cáp, đợi 5 giây, cắm lại + quét kiểm tra" />
+                            </StackPanel>
+                        </Border>
+                        <TextBlock x:Name="SetupDetail" Foreground="{StaticResource MutedBrush}"
+                                   FontSize="12.5" TextWrapping="Wrap" LineHeight="19"
+                                   Margin="0,12,0,0" />
+                        <Button x:Name="SetupStartButton" Content="Bắt đầu setup"
+                                Click="SetupStart_Click"
+                                Style="{StaticResource PrimaryButton}" Margin="0,16,0,0" />
+                        <Button x:Name="SetupNextButton" Content="Tiếp tục"
+                                Click="SetupNext_Click" Visibility="Collapsed"
+                                Style="{StaticResource PrimaryButton}" Margin="0,16,0,0" />
+                        <Button x:Name="SetupCloseButton" Content="Đóng"
+                                Click="SetupClose_Click" Margin="0,8,0,0" />
+                    </StackPanel>
+                </Border>
             </Grid>
 
             <!-- Panel keymap FF -->
@@ -216,6 +290,8 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
                         <TextBlock Text="ĐIỀU KHIỂN CHẠM" Style="{StaticResource SectionTitle}" />
                         <Button x:Name="TouchButton" Content="Kết nối chạm" Click="Touch_Click"
                                 Style="{StaticResource PrimaryButton}" HorizontalAlignment="Stretch" />
@@ -237,9 +313,13 @@
                             <ComboBoxItem Content="Ngang — đỉnh máy hướng trái" Tag="landscapeTopLeft" />
                             <ComboBoxItem Content="Không xoay (dọc)" Tag="none" />
                         </ComboBox>
+                            </StackPanel>
+                        </Border>
 
+                        <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                            <StackPanel>
                         <TextBlock Text="PHÍM TẮT FREE FIRE" Style="{StaticResource SectionTitle}"
-                                   Margin="0,22,0,8" />
+                                   Margin="0,0,0,8" />
                         <WrapPanel>
                             <Border Style="{StaticResource KeyChip}"><TextBlock Text="WASD · di chuyển" FontSize="12" /></Border>
                             <Border Style="{StaticResource KeyChip}"><TextBlock Text="Chuột · ngắm" FontSize="12" /></Border>
@@ -256,6 +336,8 @@
                             <Border Style="{StaticResource KeyChip}"><TextBlock Text="F8 · khóa/nhả chuột" FontSize="12" /></Border>
                             <Border Style="{StaticResource KeyChip}"><TextBlock Text="Esc · nhả chuột" FontSize="12" /></Border>
                         </WrapPanel>
+                            </StackPanel>
+                        </Border>
 
                         <Border Background="#11161F" BorderBrush="{StaticResource CardBorderBrush}"
                                 BorderThickness="1" CornerRadius="10" Padding="13,11"

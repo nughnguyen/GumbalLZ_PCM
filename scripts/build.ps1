@@ -9,6 +9,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# GitHub Actions pwsh bat PSNativeCommandUseErrorActionPreference=true:
+# lenh native (curl/tar/cmake/dotnet) thoat ma khac 0 se nem loi dung
+# ngay, bo qua moi doan kiem $LASTEXITCODE va fallback ben duoi (nghi
+# la nguyen nhan build #14/#15 fail o step Build). Script tu kiem ma
+# thoat tung lenh nen tat co nay.
+$PSNativeCommandUseErrorActionPreference = $false
 $root = Split-Path -Parent $PSScriptRoot
 if (!$OutputDirectory) {
     $OutputDirectory = Join-Path $root 'outputs/GumballZ-iPhone-FF-win-x64'

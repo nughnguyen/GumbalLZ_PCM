@@ -9,6 +9,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# GitHub Actions pwsh bat PSNativeCommandUseErrorActionPreference=true:
+# lenh native (curl/tar/cmake/dotnet) thoat ma khac 0 se nem loi dung
+# ngay, bo qua moi doan kiem $LASTEXITCODE va fallback ben duoi (nghi
+# la nguyen nhan build #14/#15 fail o step Build). Script tu kiem ma
+# thoat tung lenh nen tat co nay.
+$PSNativeCommandUseErrorActionPreference = $false
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $root = Split-Path -Parent $PSScriptRoot
 $cacheDir = Join-Path $root 'build/downloads'
@@ -207,42 +213,73 @@ try {
         'uxplay-windows-2.0.0.1736.zip' `
         '9D3A51C15FC9DB857351195E7EB7BBB21700D9AE25D936A54BFC8536B62CCA18'
     $uxplayExtract = Join-Path $cacheDir 'uxplay-windows-2.0.0.1736'
-    if (Test-Path -LiteralPath $uxplayExtract) {
-        Remove-Item -LiteralPath $uxplayExtract -Recurse -Force
-    }
-    New-Item -ItemType Directory -Path $uxplayExtract -Force | Out-Null
     $uxplaySize = (Get-Item -LiteralPath $uxplayArchive).Length
     Write-Host "  UxPlay zip: $uxplaySize byte, dang giai nen vao $uxplayExtract"
-    # Expand-Archive (PS 5.1) cham/de loi voi zip 109 MB/170 file tren
-    # runner; uu tien tar.exe/7z co san, Expand-Archive la du phong cuoi.
+    # Giai nen zip 109 MB/170 file: thu lan luot 7z -> Expand-Archive ->
+    # tar.exe, kiem uxplay-windows.exe sau moi cach, don sach thu muc dich
+    # giua cac lan thu. Luu y bug cu: Get-Item tra FileInfo khong co thuoc
+    # tinh .Source nen "& $sevenZip.Source" nem loi dung build; o day luu
+    # duong dan dang chuoi. Moi cach deu ghi log ma thoat de lan sau nhin
+    # log Actions la biet gay o dau.
+    $sevenZipPath = $null
+    $sevenZipCmd = Get-Command '7z' -ErrorAction SilentlyContinue
+    if ($sevenZipCmd) { $sevenZipPath = $sevenZipCmd.Source }
+    if (!$sevenZipPath) {
+        $programFileDirs = @($env:ProgramFiles, ${env:ProgramFiles(x86)}) |
+            Where-Object { $_ }
+        foreach ($candidate in @($programFileDirs |
+                ForEach-Object { Join-Path $_ '7-Zip\7z.exe' })) {
+            if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+                $sevenZipPath = $candidate; break
+            }
+        }
+    }
+    $tarCmd = Get-Command 'tar.exe' -ErrorAction SilentlyContinue
+    $extractAttempts = @()
+    if ($sevenZipPath) { $extractAttempts += '7z' }
+    $extractAttempts += 'Expand-Archive'
+    if ($tarCmd) { $extractAttempts += 'tar' }
     $extracted = $false
-    $tarExe = Get-Command 'tar.exe' -ErrorAction SilentlyContinue
-    if ($tarExe) {
-        & $tarExe.Source -xf $uxplayArchive -C $uxplayExtract
-        if (!$LASTEXITCODE) { $extracted = $true }
-        else { Write-Host "  tar.exe giai nen loi ma $LASTEXITCODE, thu cach khac." }
-    }
-    if (!$extracted) {
-        $sevenZip = Get-Command '7z' -ErrorAction SilentlyContinue
-        if (!$sevenZip) {
-            $candidate = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
-            if (Test-Path -LiteralPath $candidate -PathType Leaf) { $sevenZip = Get-Item $candidate }
+    $attemptErrors = @()
+    foreach ($attempt in $extractAttempts) {
+        if (Test-Path -LiteralPath $uxplayExtract) {
+            Remove-Item -LiteralPath $uxplayExtract -Recurse -Force
         }
-        if ($sevenZip) {
-            & $sevenZip.Source x $uxplayArchive "-o$uxplayExtract" -y | Out-Null
-            if (!$LASTEXITCODE) { $extracted = $true }
-            else { Write-Host "  7z giai nen loi ma $LASTEXITCODE, thu Expand-Archive." }
-        }
-    }
-    if (!$extracted) {
+        New-Item -ItemType Directory -Path $uxplayExtract -Force | Out-Null
         try {
-            Expand-Archive -LiteralPath $uxplayArchive -DestinationPath $uxplayExtract -Force
-            $extracted = $true
+            if ($attempt -eq '7z') {
+                & $sevenZipPath x $uxplayArchive "-o$uxplayExtract" -y | Out-Null
+                if ($LASTEXITCODE) { throw "7z thoat ma $LASTEXITCODE" }
+            }
+            elseif ($attempt -eq 'tar') {
+                & $tarCmd.Source -xf $uxplayArchive -C $uxplayExtract
+                if ($LASTEXITCODE) { throw "tar.exe thoat ma $LASTEXITCODE" }
+            }
+            else {
+                Expand-Archive -LiteralPath $uxplayArchive `
+                    -DestinationPath $uxplayExtract -Force
+            }
         }
         catch {
-            Remove-Item -LiteralPath $uxplayArchive -Force -ErrorAction SilentlyContinue
-            throw "Giai nen uxplay-windows-2.0.0.1736.zip that bai: $($_ | Out-String). Da xoa cache, build lai de tai lai."
+            $attemptErrors += "$attempt`: $($_.Exception.Message)"
+            Write-Host "  Giai nen UxPlay bang $attempt that bai: $($_.Exception.Message)"
+            continue
         }
+        $probe = Get-ChildItem -LiteralPath $uxplayExtract -Recurse `
+            -Filter 'uxplay-windows.exe' -File -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+        if ($probe) {
+            Write-Host "  Giai nen UxPlay bang $attempt OK"
+            $extracted = $true
+            break
+        }
+        $attemptErrors += "$attempt`: giai nen xong nhung thieu uxplay-windows.exe"
+        Write-Host "  Giai nen UxPlay bang $attempt xong nhung thieu exe, thu cach khac."
+    }
+    if (!$extracted) {
+        Remove-Item -LiteralPath $uxplayArchive -Force -ErrorAction SilentlyContinue
+        throw ("Giai nen uxplay-windows-2.0.0.1736.zip that bai moi cach: " +
+            ($attemptErrors -join ' | ') + ". Da xoa cache, build lai de tai lai.")
     }
     # Cau truc zip da kiem chung: phang, exe o goc. Van do de quy de neu
     # ban sau boc them thu muc con thi build khong gay; in danh sach file

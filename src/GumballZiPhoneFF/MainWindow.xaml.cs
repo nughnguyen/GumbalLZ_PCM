@@ -13,6 +13,9 @@ using GumballZ.IPhoneFF.Native;
 using GumballZ.IPhoneFF.Touch;
 using DriverThemeService = IPhoneMirror.DriverInstaller.Services.DriverThemeService;
 using DriverWindow = IPhoneMirror.DriverInstaller.MainWindow;
+using DriverCleanupHost = IPhoneMirror.DriverInstaller.Services.DriverCleanupHost;
+using OfflineDriverInstall = IPhoneMirror.DriverInstaller.Services.OfflineDriverInstall;
+using DeviceCatalog = IPhoneMirror.DriverInstaller.Services.DeviceCatalog;
 
 namespace GumballZ.IPhoneFF;
 
@@ -149,6 +152,160 @@ public partial class MainWindow : Window
         };
         _driverWindow.Show();
         UpdateButtons();
+    }
+
+
+    // --- Setup driver 5 bước theo trình tự app PCM gốc ---
+    // B1 xoá driver/filter cũ -> B2 Tin cậy -> B3 cài Apple USB ->
+    // B4 cài libusb -> B5 rút cáp 5s cắm lại + quét kiểm tra cuối.
+    private bool _setupRunning;
+    private TaskCompletionSource<bool>? _setupConfirm;
+
+    private void Setup_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session != 0 || _airPlayActive || _busy || _closing) return;
+        SupportPanel.Visibility = Visibility.Collapsed;
+        SetupPanel.Visibility = Visibility.Visible;
+        if (!_setupRunning) ResetSetupSteps();
+    }
+
+    private void ResetSetupSteps()
+    {
+        Step1Status.Text = "Bước 1 · Xoá driver/filter cũ";
+        Step2Status.Text = "Bước 2 · Bấm \u201cTin cậy\u201d trên iPhone";
+        Step3Status.Text = "Bước 3 · Cài driver USB Apple";
+        Step4Status.Text = "Bước 4 · Cài driver Libusb (bộ lọc USB)";
+        Step5Status.Text = "Bước 5 · Rút cáp, đợi 5 giây, cắm lại + quét kiểm tra";
+        SetupDetail.Text = "Cắm cáp, mở khóa iPhone rồi bấm Bắt đầu setup.";
+        SetupStartButton.Visibility = Visibility.Visible;
+        SetupNextButton.Visibility = Visibility.Collapsed;
+    }
+
+    private void SetStep(TextBlock step, string icon, string text)
+    {
+        step.Text = icon + " " + text;
+        AppLog.Write("setup", step.Text);
+    }
+
+    private async Task<bool> WaitSetupConfirmAsync(string nextLabel)
+    {
+        SetupNextButton.Content = nextLabel;
+        SetupNextButton.Visibility = Visibility.Visible;
+        _setupConfirm = new TaskCompletionSource<bool>();
+        var ok = await _setupConfirm.Task;
+        SetupNextButton.Visibility = Visibility.Collapsed;
+        return ok;
+    }
+
+    private void SetupNext_Click(object sender, RoutedEventArgs e) =>
+        _setupConfirm?.TrySetResult(true);
+
+    private void SetupClose_Click(object sender, RoutedEventArgs e)
+    {
+        _setupConfirm?.TrySetResult(false);
+        SetupPanel.Visibility = Visibility.Collapsed;
+    }
+
+    private async void SetupStart_Click(object sender, RoutedEventArgs e)
+    {
+        if (_setupRunning) return;
+        _setupRunning = true;
+        SetupStartButton.Visibility = Visibility.Collapsed;
+        try
+        {
+            // B1: xoá driver/filter cũ (helper nâng quyền sẵn có).
+            SetStep(Step1Status, "⏳", "Bước 1 · Đang xoá driver/filter cũ (chọn Yes khi Windows hỏi)…");
+            try
+            {
+                DriverCleanupHost.LaunchElevated();
+            }
+            catch (Exception error)
+            {
+                SetStep(Step1Status, "⚠️", "Bước 1 · Không mở được trình xoá driver: " + error.Message);
+                SetupDetail.Text = "Bỏ qua bước xoá, vẫn tiếp tục các bước sau.";
+            }
+            if (!await WaitSetupConfirmAsync("Đã xoá xong, tiếp tục")) return;
+            SetStep(Step1Status, "✅", "Bước 1 · Đã xoá driver/filter cũ");
+
+            // B2: Tin cậy máy tính trên iPhone.
+            SetStep(Step2Status, "⏳", "Bước 2 · Trên iPhone bấm \u201cTin cậy\u201d (Trust) và nhập mật mã nếu được hỏi…");
+            SetupDetail.Text = "Nếu không hiện hộp Tin cậy: rút cáp, cắm lại, mở khóa màn hình.";
+            if (!await WaitSetupConfirmAsync("Đã bấm Tin cậy, tiếp tục")) return;
+            SetStep(Step2Status, "✅", "Bước 2 · Đã tin cậy máy tính");
+
+            // B3 + B4: helper offline cài Apple USB rồi libusb filter,
+            // báo stage Apple/Usb để hiện đúng bước đang chạy.
+            SetStep(Step3Status, "⏳", "Bước 3 · Đang cài driver USB Apple…");
+            var serial = (Devices.SelectedItem as Device)?.Id ?? string.Empty;
+            var result = await OfflineDriverInstall.RunAsync(serial, message =>
+                Dispatcher.Invoke(() =>
+                {
+                    if (!string.IsNullOrWhiteSpace(message.Detail))
+                        SetupDetail.Text = message.Detail;
+                    if (message.Stage == "Usb" || message.Stage == "ReDetection")
+                    {
+                        SetStep(Step3Status, "✅", "Bước 3 · Đã cài driver USB Apple");
+                        SetStep(Step4Status, "⏳", "Bước 4 · Đang cài driver Libusb (bộ lọc USB)…");
+                    }
+                }));
+            AppLog.Write("setup",
+                $"offline-install stage={result.Stage} success={result.Success} detail={result.Detail}");
+            if (result.Stage is "Result" or "Replug" && result.Success)
+            {
+                SetStep(Step3Status, "✅", "Bước 3 · Đã cài driver USB Apple");
+                SetStep(Step4Status, "✅", "Bước 4 · Đã cài driver Libusb (bộ lọc USB)");
+            }
+            else
+            {
+                SetStep(Step4Status, "⚠️",
+                    "Bước 4 · Cài driver chưa xong (" + result.Stage + "). " +
+                    (result.Detail ?? "Xem log qua nút Mở log."));
+                SetupDetail.Text = "Vẫn thử bước 5: rút/cắm lại rồi quét kiểm tra.";
+            }
+
+            // B5: rút cáp đợi 5s cắm lại, rồi quét kiểm tra lần cuối.
+            SetStep(Step5Status, "⏳", "Bước 5 · Rút cáp ra, đợi 5 giây, cắm lại, mở khóa iPhone…");
+            if (!await WaitSetupConfirmAsync("Đã cắm lại, quét kiểm tra")) return;
+            SetupDetail.Text = "Đang quét kiểm tra driver lần cuối…";
+            var scan = await Task.Run(() =>
+            {
+                var catalog = new DeviceCatalog();
+                var devices = catalog.GetAppleDevices()
+                    .Where(device => device.IsPresent).ToArray();
+                var apple = catalog.InspectAppleSupport();
+                var libUsb = catalog.InspectLibUsbStack();
+                return (Devices: devices, Apple: apple, LibUsb: libUsb);
+            });
+            var phone = scan.Devices.FirstOrDefault();
+            var summary =
+                $"iPhone: {(phone is null ? "chưa thấy" : phone.DisplayName)} · " +
+                $"Driver Apple: {(scan.Apple.UsbDriverInstalled ? "✓" : "✗")} · " +
+                $"Bộ lọc Libusb: {(phone is { HasLibUsb0Filter: true } ? "✓" : "✗")} · " +
+                $"Libusb stack: {(scan.LibUsb.FilesMatch ? "✓" : "✗")}";
+            AppLog.Write("setup", "final-scan " + summary);
+            var ready = phone is { IsHealthy: true, HasLibUsb0Filter: true } &&
+                        scan.Apple.UsbDriverInstalled;
+            SetStep(Step5Status, ready ? "✅" : "⚠️",
+                "Bước 5 · Quét kiểm tra: " + summary);
+            SetupDetail.Text = ready
+                ? "Xong! Bấm Đóng rồi Bắt đầu chiếu."
+                : "Chưa đủ điều kiện. Chạy lại setup một lượt nữa, hoặc mở nút bánh răng để xem chi tiết driver.";
+            SetupStartButton.Content = "Chạy lại setup";
+            SetupStartButton.Visibility = Visibility.Visible;
+            Run(RefreshDevicesAsync);
+        }
+        catch (Exception error)
+        {
+            AppLog.Write("setup", "failed " + error.Message);
+            SetupDetail.Text = "Setup lỗi: " + error.Message +
+                " — xem log qua nút Mở log, hoặc chạy lại setup.";
+            SetupStartButton.Content = "Chạy lại setup";
+            SetupStartButton.Visibility = Visibility.Visible;
+        }
+        finally
+        {
+            _setupRunning = false;
+        }
     }
 
     private bool IsAirPlayMode =>
