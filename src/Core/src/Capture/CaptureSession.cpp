@@ -294,10 +294,11 @@ public:
     [[nodiscard]] std::string endpoint_diagnostic() const override {
         const auto& e = connection_.endpoints();
         return std::format(
-            "configuration={} interface={} alt={} ep_in=0x{:02x} ep_out=0x{:02x} ep_source={}",
+            "configuration={} interface={} alt={} ep_in=0x{:02x} ep_out=0x{:02x} ep_source={} {}",
             e.configuration, e.interface_number, e.alternate_setting,
             e.bulk_in, e.bulk_out,
-            e.from_descriptor ? "descriptor" : "conventional");
+            e.from_descriptor ? "descriptor" : "conventional",
+            connection_.open_diagnostic());
     }
 private:
     Connection connection_;

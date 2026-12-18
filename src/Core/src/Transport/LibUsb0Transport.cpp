@@ -931,7 +931,8 @@ LibUsb0Connection::LibUsb0Connection(LibUsb0Connection&& other) noexcept
     : handle_(other.handle_), endpoints_(other.endpoints_), claimed_(other.claimed_),
       active_identity_retained_(other.active_identity_retained_),
       active_topology_(std::move(other.active_topology_)),
-      active_serial_(std::move(other.active_serial_)) {
+      active_serial_(std::move(other.active_serial_)),
+      open_diagnostic_(std::move(other.open_diagnostic_)) {
     other.handle_ = nullptr;
     other.claimed_ = false;
     other.active_identity_retained_ = false;
@@ -947,6 +948,7 @@ LibUsb0Connection& LibUsb0Connection::operator=(LibUsb0Connection&& other) noexc
         active_identity_retained_ = other.active_identity_retained_;
         active_topology_ = std::move(other.active_topology_);
         active_serial_ = std::move(other.active_serial_);
+        open_diagnostic_ = std::move(other.open_diagnostic_);
         other.handle_ = nullptr;
         other.claimed_ = false;
         other.active_identity_retained_ = false;
@@ -1132,9 +1134,23 @@ LibUsb0Connection LibUsb0Connection::open_quicktime(
             connection.endpoints_.configuration));
     }
 
-    // Claim first. A node that has already streamed has a valid libusb0 pipe
-    // table, and repeating SET_CONFIGURATION on it can race Apple's lower
-    // filter while the previous PnP transition is still completing.
+    // libusb-win32 requires usb_set_configuration on the handle before any
+    // other operation or its pipe table stays at configuration 0; bulk
+    // writes then time out (-116) while control transfers still succeed
+    // (iOS 27, self-selected configuration 5, claim ok, PING write timeout).
+    // When this session activated QuickTime, always initialize the pipe
+    // table explicitly before claiming, even if the device already reports
+    // the QuickTime configuration active (adopt path). Existing streamed
+    // nodes without activation authorization keep the claim-only path.
+    int select_config_result = -999;
+    if (options.allow_configuration_initialization && descriptor_quicktime) {
+        select_config_result = usb_set_configuration(connection.handle_,
+            connection.endpoints_.configuration);
+        logging::write(std::format(
+            "libusb0_pre_claim_set_configuration configuration={} result={} detail={}",
+            connection.endpoints_.configuration, select_config_result,
+            usb_strerror()));
+    }
     int claim_result = usb_claim_interface(connection.handle_,
         connection.endpoints_.interface_number);
     bool configuration_initialized{};
@@ -1193,12 +1209,25 @@ LibUsb0Connection LibUsb0Connection::open_quicktime(
         configuration_initialized, connection.endpoints_.configuration,
         connection.endpoints_.interface_number,
         selected_match_kind == AppleUsbMatchKind::Serial));
-    if (connection.endpoints_.alternate_setting != 0 &&
-        usb_set_altinterface(connection.handle_,
-            connection.endpoints_.alternate_setting) < 0) {
+    // Always select the alternate setting, including alt 0: on the
+    // libusb0 filter stack this is what binds the claimed interface's
+    // pipes in usbccgp after a self-selected configuration. Alt 0 failure
+    // is recorded but not fatal (some stacks reject a redundant SET_INTERFACE);
+    // a non-zero alt failure remains fatal.
+    const int set_alt_result = usb_set_altinterface(connection.handle_,
+        connection.endpoints_.alternate_setting);
+    logging::write(std::format(
+        "libusb0_set_altinterface interface={} alt={} result={} detail={}",
+        connection.endpoints_.interface_number,
+        connection.endpoints_.alternate_setting, set_alt_result,
+        usb_strerror()));
+    if (connection.endpoints_.alternate_setting != 0 && set_alt_result < 0) {
         fail(std::format("select QuickTime alternate setting {}: {}",
             connection.endpoints_.alternate_setting, usb_strerror()));
     }
+    connection.open_diagnostic_ = std::format(
+        "backend=libusb0 select_config_result={} claim_result={} set_alt_result={}",
+        select_config_result, claim_result, set_alt_result);
     auto active_identity = make_apple_usb_identity(selected_info);
     if (active_identity.serial.empty()) active_identity.serial = identity.serial;
     connection.remember_active_identity(active_identity);

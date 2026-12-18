@@ -171,6 +171,9 @@ public:
     void close() noexcept;
     [[nodiscard]] bool valid() const noexcept { return handle_ != nullptr; }
     [[nodiscard]] const UsbEndpointSet& endpoints() const noexcept { return endpoints_; }
+    [[nodiscard]] const std::string& open_diagnostic() const noexcept {
+        return open_diagnostic_;
+    }
 
 private:
     void remember_active_identity(const AppleUsbIdentity& identity) noexcept;
@@ -181,6 +184,7 @@ private:
     bool active_identity_retained_{};
     std::string active_topology_;
     std::string active_serial_;
+    std::string open_diagnostic_;
 };
 
 [[nodiscard]] UsbRuntimeProbe probe_usb_runtime() noexcept;

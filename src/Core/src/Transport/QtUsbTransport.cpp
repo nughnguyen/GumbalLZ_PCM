@@ -310,7 +310,8 @@ QtUsbConnection::QtUsbConnection(QtUsbConnection&& other) noexcept
     : handle_(other.handle_), endpoints_(other.endpoints_), claimed_(other.claimed_),
       active_identity_retained_(other.active_identity_retained_),
       active_topology_(std::move(other.active_topology_)),
-      active_serial_(std::move(other.active_serial_)) {
+      active_serial_(std::move(other.active_serial_)),
+      open_diagnostic_(std::move(other.open_diagnostic_)) {
     other.handle_ = nullptr;
     other.claimed_ = false;
     other.active_identity_retained_ = false;
@@ -326,6 +327,7 @@ QtUsbConnection& QtUsbConnection::operator=(QtUsbConnection&& other) noexcept {
         active_identity_retained_ = other.active_identity_retained_;
         active_topology_ = std::move(other.active_topology_);
         active_serial_ = std::move(other.active_serial_);
+        open_diagnostic_ = std::move(other.open_diagnostic_);
         other.handle_ = nullptr;
         other.claimed_ = false;
         other.active_identity_retained_ = false;
@@ -420,6 +422,10 @@ QtUsbConnection QtUsbConnection::open_quicktime(QtUsbContext& context,
         if (alternate_result != LIBUSB_SUCCESS)
             throw UsbError("libusb_set_interface_alt_setting", alternate_result);
     }
+    result.open_diagnostic_ = std::format(
+        "backend={} claim_result={} set_alt_result={}",
+        context.using_usbdk() ? "usbdk" : "libusb1", claim_result,
+        result.endpoints_.alternate_setting != 0 ? 0 : -999);
     auto active_identity = make_apple_usb_identity(info);
     if (active_identity.serial.empty()) active_identity.serial = identity.serial;
     result.remember_active_identity(active_identity);

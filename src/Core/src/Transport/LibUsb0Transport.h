@@ -84,6 +84,9 @@ public:
     void clear_io_cancellation() noexcept;
     void close() noexcept;
     [[nodiscard]] const UsbEndpointSet& endpoints() const noexcept { return endpoints_; }
+    [[nodiscard]] const std::string& open_diagnostic() const noexcept {
+        return open_diagnostic_;
+    }
     [[nodiscard]] const std::string& active_topology_id() const noexcept {
         return active_topology_;
     }
@@ -98,6 +101,7 @@ private:
     bool active_identity_retained_{};
     std::string active_topology_;
     std::string active_serial_;
+    std::string open_diagnostic_;
 };
 
 } // namespace iPhoneMirror::transport
