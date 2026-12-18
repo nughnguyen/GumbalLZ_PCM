@@ -200,6 +200,38 @@ public partial class MainWindow : Window
     private void SetupNext_Click(object sender, RoutedEventArgs e) =>
         _setupConfirm?.TrySetResult(true);
 
+    // Chạy trình xoá driver trong helper đóng gói riêng với quyền quản trị,
+    // chờ xong mới trả về. Trả null khi thành công, ngược lại là lý do lỗi.
+    private static async Task<string?> RunDriverCleanupAsync()
+    {
+        var helper = System.IO.Path.Combine(AppContext.BaseDirectory,
+            "drivers", "iPhoneMirror.Driver.exe");
+        if (!System.IO.File.Exists(helper))
+            return "Thiếu file drivers\\iPhoneMirror.Driver.exe — tải lại bản đầy đủ.";
+        try
+        {
+            var start = new ProcessStartInfo
+            {
+                FileName = helper,
+                Arguments = DriverCleanupHost.Switch,
+                UseShellExecute = true,
+                Verb = "runas",
+            };
+            using var process = Process.Start(start);
+            if (process is null) return "Windows không mở được trình xoá driver.";
+            await process.WaitForExitAsync();
+            AppLog.Write("setup", $"driver-cleanup exit={process.ExitCode}");
+            return process.ExitCode == 0
+                ? null
+                : $"Trình xoá driver kết thúc với mã {process.ExitCode}. Xem log qua nút Mở log.";
+        }
+        catch (Exception error)
+        {
+            AppLog.Write("setup", "driver-cleanup failed " + error.Message);
+            return error.Message;
+        }
+    }
+
     private void SetupClose_Click(object sender, RoutedEventArgs e)
     {
         _setupConfirm?.TrySetResult(false);
@@ -213,18 +245,20 @@ public partial class MainWindow : Window
         SetupStartButton.Visibility = Visibility.Collapsed;
         try
         {
-            // B1: xoá driver/filter cũ (helper nâng quyền sẵn có).
-            SetStep(Step1Status, "⏳", "Bước 1 · Đang xoá driver/filter cũ (chọn Yes khi Windows hỏi)…");
-            try
+            // B1: xoá driver/filter cũ. Phải chạy qua helper đóng gói riêng
+            // (drivers/iPhoneMirror.Driver.exe) vì cơ chế bảo vệ elevation
+            // chỉ chấp nhận bản single-file đó; gọi thẳng từ app chính sẽ
+            // fail "could not be protected before elevation" (log 18/12).
+            while (true)
             {
-                DriverCleanupHost.LaunchElevated();
+                SetStep(Step1Status, "⏳", "Bước 1 · Đang xoá driver/filter cũ (chọn Yes khi Windows hỏi)…");
+                var cleanupError = await RunDriverCleanupAsync();
+                if (cleanupError is null) break;
+                SetStep(Step1Status, "⚠️", "Bước 1 · Xoá driver chưa chạy được: " + cleanupError);
+                SetupDetail.Text = "Bước xoá driver là bước quan trọng nhất khi máy có driver cũ chồng nhau. " +
+                    "Bấm Thử lại, hoặc Đóng để dừng setup.";
+                if (!await WaitSetupConfirmAsync("Thử lại bước 1")) return;
             }
-            catch (Exception error)
-            {
-                SetStep(Step1Status, "⚠️", "Bước 1 · Không mở được trình xoá driver: " + error.Message);
-                SetupDetail.Text = "Bỏ qua bước xoá, vẫn tiếp tục các bước sau.";
-            }
-            if (!await WaitSetupConfirmAsync("Đã xoá xong, tiếp tục")) return;
             SetStep(Step1Status, "✅", "Bước 1 · Đã xoá driver/filter cũ");
 
             // B2: Tin cậy máy tính trên iPhone.
@@ -287,9 +321,23 @@ public partial class MainWindow : Window
                         scan.Apple.UsbDriverInstalled;
             SetStep(Step5Status, ready ? "✅" : "⚠️",
                 "Bước 5 · Quét kiểm tra: " + summary);
-            SetupDetail.Text = ready
-                ? "Xong! Bấm Đóng rồi Bắt đầu chiếu."
-                : "Chưa đủ điều kiện. Chạy lại setup một lượt nữa, hoặc mở nút bánh răng để xem chi tiết driver.";
+            if (!scan.Apple.ServiceRunning)
+            {
+                // apple_service_running=0 là nghi phạm chính khiến ống gửi
+                // QuickTime timeout: không có Apple Mobile Device Service
+                // tự chuyển cấu hình chiếu như thiết kế gốc.
+                AppLog.Write("setup", "apple-service-not-running");
+                SetupDetail.Text = "⚠️ Apple Mobile Device Service chưa chạy — đây là nguyên nhân thường gặp " +
+                    "khiến chiếu USB không lên hình. Cài iTunes bản classic từ Apple " +
+                    "(support.apple.com/en-vn/106372), khởi động lại Windows, rồi chiếu lại. " +
+                    "Vẫn có thể bấm Đóng và thử Bắt đầu chiếu trước.";
+            }
+            else
+            {
+                SetupDetail.Text = ready
+                    ? "Xong! Bấm Đóng rồi Bắt đầu chiếu."
+                    : "Chưa đủ điều kiện. Chạy lại setup một lượt nữa, hoặc mở nút bánh răng để xem chi tiết driver.";
+            }
             SetupStartButton.Content = "Chạy lại setup";
             SetupStartButton.Visibility = Visibility.Visible;
             Run(RefreshDevicesAsync);
