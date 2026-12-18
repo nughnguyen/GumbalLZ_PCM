@@ -10,11 +10,11 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <RootNamespace>GumballZ.IPhoneFF</RootNamespace>
     <AssemblyName>GumballZ-iPhone-FF</AssemblyName>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <AssemblyTitle>GumballZ iPhone FF</AssemblyTitle>
     <Product>GumballZ iPhone FF</Product>
     <Authors>Nguyễn Quốc Hưng (GumballZ)</Authors>
-    <Description>Mirror iPhone qua USB + keymap chuột/phím chơi Free Fire, không giả lập. Lõi mirror/chạm từ Hoaibaolms/PCMxIOSerror (GPL-3.0).</Description>
+    <Description>Mirror iPhone qua AirPlay (UxPlay) hoặc USB + keymap chuột/phím chơi Free Fire, không giả lập. Lõi mirror/chạm từ Hoaibaolms/PCMxIOSerror, AirPlay từ FDH2/UxPlay qua leapbtw/uxplay-windows (GPL-3.0).</Description>
     <!-- Icon sinh luc build boi scripts/make-icon.py, khong commit file .ico. -->
     <ApplicationIcon Condition="Exists('Assets\GumballZ.ico')">Assets\GumballZ.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>

@@ -196,6 +196,37 @@ try {
     }
     Write-Host '  libusb0-dynamic.lib sinh tu libusb0.def OK'
 
+    # --- UxPlay (AirPlay) portable x64: leapbtw/uxplay-windows ---
+    # Ban beta3 moi nhat chi co asset arm64; ban on dinh 2.0.0.1736 co
+    # portable zip x64 (uxplay-windows.exe Qt6 + GStreamer + mDNSResponder,
+    # GPLv3, LICENSE.rtf trong zip). Ghim phien ban + SHA-256, giai nen
+    # vao build/downloads/uxplay-windows-2.0.0.1736, build.ps1 copy sang
+    # thu muc airplay/ trong artifact. Repo khong commit binary.
+    $uxplayArchive = Get-PinnedFile `
+        'https://github.com/leapbtw/uxplay-windows/releases/download/2.0.0.1736/uxplay-windows.zip' `
+        'uxplay-windows-2.0.0.1736.zip' `
+        '9D3A51C15FC9DB857351195E7EB7BBB21700D9AE25D936A54BFC8536B62CCA18'
+    $uxplayExtract = Join-Path $cacheDir 'uxplay-windows-2.0.0.1736'
+    if (Test-Path -LiteralPath $uxplayExtract) {
+        Remove-Item -LiteralPath $uxplayExtract -Recurse -Force
+    }
+    try {
+        Expand-Archive -LiteralPath $uxplayArchive -DestinationPath $uxplayExtract -Force
+    }
+    catch {
+        Remove-Item -LiteralPath $uxplayArchive -Force -ErrorAction SilentlyContinue
+        throw "Giai nen uxplay-windows-2.0.0.1736.zip that bai: $($_ | Out-String). Da xoa cache, build lai de tai lai."
+    }
+    foreach ($required in @('uxplay-windows.exe', 'mDNSResponder.exe', 'LICENSE.rtf')) {
+        if (!(Test-Path -LiteralPath (Join-Path $uxplayExtract $required) -PathType Leaf)) {
+            throw "Thieu $required trong goi uxplay-windows portable."
+        }
+    }
+    # compile_commands.json la file build thua, khong can trong artifact.
+    Remove-Item -LiteralPath (Join-Path $uxplayExtract 'compile_commands.json') `
+        -Force -ErrorAction SilentlyContinue
+    Write-Host '  UxPlay portable 2.0.0.1736 (uxplay-windows, GPLv3) OK'
+
     # --- Icon GumballZ: sinh bang Python thuan, khong commit file .ico ---
     $iconPath = Join-Path $root 'src/GumballZiPhoneFF/Assets/GumballZ.ico'
     $pythonCmd = Get-Command $Python -ErrorAction SilentlyContinue

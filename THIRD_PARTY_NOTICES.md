@@ -280,3 +280,24 @@ The helper statically links the pinned FFmpeg 8.1.2 build configured with GPL an
 version3 enabled. Binary packages include `tools/CoreDevice/LICENSE.rplayhub`
 and `tools/CoreDevice/LICENSE.FFmpeg`; corresponding sources and build recipe are
 available with this branch. See `docs/DEV_DEVICE_HUB.zh-CN.md`.
+
+## UxPlay AirPlay receiver (leapbtw/uxplay-windows portable)
+
+The AirPlay (Wi-Fi) mirror mode launches the portable Windows build of
+UxPlay packaged by leapbtw/uxplay-windows. The binary is not committed to
+this repository: `scripts/fetch-binaries.ps1` downloads the pinned
+official release asset at build time, verifies its SHA-256, and
+`scripts/build.ps1` copies it into the artifact under `airplay/`
+(including its `LICENSE.rtf`, also copied to `licenses/UxPlay-LICENSE.rtf`).
+
+- UxPlay: https://github.com/FDH2/UxPlay — GNU General Public License v3.0
+- uxplay-windows wrapper/packaging: https://github.com/leapbtw/uxplay-windows
+  — GNU General Public License v3.0 (see `airplay/LICENSE.rtf`)
+- Pinned release: `2.0.0.1736`, asset `uxplay-windows.zip` (portable x64)
+  from https://github.com/leapbtw/uxplay-windows/releases/tag/2.0.0.1736
+- SHA-256: `9D3A51C15FC9DB857351195E7EB7BBB21700D9AE25D936A54BFC8536B62CCA18`
+- Bundled components keep their own licenses as listed in
+  `airplay/LICENSE.rtf`, including GStreamer (LGPL), FFmpeg libraries,
+  Qt 6, and mDNSResponder (three-clause BSD / Apache License 2.0).
+- Corresponding source for UxPlay and the wrapper is available from the
+  upstream repositories above at the pinned release.

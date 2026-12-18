@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:GumballZ.IPhoneFF.Controls"
-        Title="GumballZ iPhone FF — mirror USB + keymap Free Fire"
+        Title="GumballZ iPhone FF — mirror AirPlay/USB + keymap Free Fire"
         Width="1220" Height="780" MinWidth="820" MinHeight="500"
         Background="#0E1116" Foreground="#F2F5FA"
         FontFamily="Segoe UI"
@@ -106,10 +106,20 @@
                 </Border>
                 <StackPanel Margin="11,0,20,0" VerticalAlignment="Center">
                     <TextBlock Text="GumballZ iPhone FF" FontSize="16" FontWeight="Bold" />
-                    <TextBlock Text="Mirror USB + keymap Free Fire" FontSize="11.5"
+                    <TextBlock Text="Mirror AirPlay/USB + keymap Free Fire" FontSize="11.5"
                                Foreground="{StaticResource MutedBrush}" />
                 </StackPanel>
 
+                <Label Content="Chế độ chiếu" Target="{Binding ElementName=ModeCombo}"
+                       Foreground="{StaticResource MutedBrush}" Padding="0,0,9,0"
+                       VerticalAlignment="Center" />
+                <ComboBox x:Name="ModeCombo" Width="150" Height="36"
+                          VerticalContentAlignment="Center" Margin="0,0,14,0"
+                          SelectionChanged="Mode_Changed"
+                          AutomationProperties.Name="Chế độ chiếu">
+                    <ComboBoxItem Content="AirPlay (Wi-Fi)" Tag="airplay" IsSelected="True" />
+                    <ComboBoxItem Content="USB QuickTime" Tag="usb" />
+                </ComboBox>
                 <Label Content="Thiết bị" Target="{Binding ElementName=Devices}"
                        Foreground="{StaticResource MutedBrush}" Padding="0,0,9,0"
                        VerticalAlignment="Center" />
@@ -168,7 +178,7 @@
                                 Margin="0,18,0,0">
                             <TextBlock Foreground="{StaticResource MutedBrush}" FontSize="12.5"
                                        LineHeight="20" TextWrapping="Wrap"
-                                       Text="1. Cắm iPhone bằng cáp USB, mở khóa máy và bấm Tin cậy nếu được hỏi.&#x0a;2. Bấm bánh răng để kiểm tra/cài driver USB, rồi Làm mới.&#x0a;3. Chọn iPhone → Bắt đầu chiếu → Kết nối chạm → F8 khóa chuột để chơi." />
+                                       Text="AirPlay: iPhone + PC cùng Wi-Fi, bấm Bắt đầu chiếu rồi trên iPhone mở Trung tâm điều khiển → Phản chiếu màn hình → chọn “GumballZ iPhone FF”.&#x0a;USB: cắm cáp, mở khóa, bấm Tin cậy, kiểm tra driver bằng nút bánh răng.&#x0a;Cả hai chế độ đều cắm cáp USB cho chạm, chờ “Chạm đã sẵn sàng” rồi F8 khóa chuột để chơi." />
                         </Border>
                     </StackPanel>
                 </Border>

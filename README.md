@@ -1,8 +1,10 @@
 # GumballZ iPhone FF
 
-Mirror iPhone lên PC qua cáp USB và chơi **Free Fire bằng chuột + bàn phím** —
-game chạy thật trên iPhone, **không giả lập**, không jailbreak. PC chỉ hiện
-hình và biến chuột/phím thành chạm cảm ứng 5 điểm gửi vào iPhone.
+Mirror iPhone lên PC và chơi **Free Fire bằng chuột + bàn phím** — game chạy
+thật trên iPhone, **không giả lập**, không jailbreak. PC chỉ hiện hình và
+biến chuột/phím thành chạm cảm ứng 5 điểm gửi vào iPhone qua cáp USB.
+Hai chế độ chiếu: **AirPlay (Wi-Fi)** bằng UxPlay (mặc định) và
+**USB QuickTime** qua cáp.
 
 > **Cảnh báo rủi ro:** chơi bằng chuột/phím là lợi thế so với người chơi cảm
 > ứng. Garena có thể coi đây là vi phạm điều khoản và **khóa tài khoản**.
@@ -18,13 +20,25 @@ mã nguồn mở, không khóa key. Công thức đóng gói bridge trong `bridg
 iUsbBridge của RayrenSX, giữ nguyên giấy phép riêng của nó (`bridge/LICENSE`,
 phi thương mại) — đọc kỹ trước khi dùng vào mục đích thương mại.
 
-Đã cắt khỏi repo gốc: app WirelessHost (AirPlay), UxPlayHost, VirtualCamera,
-automation và phần `antiCheat`/random offset. Giữ nguyên lõi C++ `src/Core`
-(mirror USB), trình quản lý driver USB và bridge chạm Python.
+Chế độ AirPlay dùng [UxPlay](https://github.com/FDH2/UxPlay) (GPLv3) qua bản
+đóng gói Windows [leapbtw/uxplay-windows](https://github.com/leapbtw/uxplay-windows)
+(GPLv3, kèm GStreamer LGPL và mDNSResponder BSD/Apache — xem
+`airplay/LICENSE.rtf` trong bản đóng gói). Lúc build,
+`scripts/fetch-binaries.ps1` tải bản portable chính thức, ghim phiên bản +
+kiểm SHA-256; repo không commit binary của UxPlay.
+
+Đã cắt khỏi repo gốc: app WirelessHost, VirtualCamera, automation và phần
+`antiCheat`/random offset. Giữ nguyên lõi C++ `src/Core` (mirror USB),
+trình quản lý driver USB và bridge chạm Python.
 
 ## Điều kiện dùng
 
-- Windows 10/11 x64, cáp USB nối iPhone với PC.
+- Windows 10/11 x64, cáp USB nối iPhone với PC (chạm luôn qua cáp).
+- Chế độ AirPlay: iPhone và PC **cùng mạng Wi-Fi**; Windows hỏi quyền
+  Firewall thì chọn **Allow/Cho phép**; lần đầu bộ nhận có thể xin quyền
+  quản trị để cài dịch vụ Bonjour/mDNS. Độ trễ AirPlay cao hơn USB và
+  phụ thuộc Wi-Fi — chơi gần router, ưu tiên băng tần 5 GHz.
+- Chế độ USB QuickTime: cần driver USB đúng (nút bánh răng trong app).
 - iPhone: **mở khóa**, bấm **Trust (Tin cậy)** máy tính này, bật
   **Developer Mode** (Cài đặt > Quyền riêng tư & Bảo mật > Developer Mode,
   bật xong khởi động lại máy).
@@ -35,9 +49,15 @@ automation và phần `antiCheat`/random offset. Giữ nguyên lõi C++ `src/Cor
 
 ## Cách chơi
 
-1. Cắm cáp, mở app, chọn iPhone, bấm **Bắt đầu chiếu**. App tự kết nối chạm
-   (hoặc bấm **Kết nối chạm** nếu cần nối lại). Chờ dòng trạng thái báo
-   "Chạm đã sẵn sàng".
+1. Cắm cáp USB (cho chạm), mở app, chọn **Chế độ chiếu** và iPhone, bấm
+   **Bắt đầu chiếu**.
+   - **AirPlay (Wi-Fi):** trên iPhone mở Trung tâm điều khiển →
+     **Phản chiếu màn hình** → chọn **"GumballZ iPhone FF"**. Hình hiện ở
+     cửa sổ riêng của bộ nhận AirPlay; F8/keymap vẫn chạy khi cửa sổ đó
+     đang focus hoặc toàn màn hình.
+   - **USB QuickTime:** hình hiện ngay trong app.
+   App tự kết nối chạm (hoặc bấm **Kết nối chạm** nếu cần nối lại). Chờ
+   dòng trạng thái báo "Chạm đã sẵn sàng".
 2. Mở Free Fire trên iPhone, vào trận, để máy nằm ngang.
 3. Bấm **Hiệu chỉnh nút**, kéo các vòng tròn khớp đúng vị trí nút trên HUD
    của bạn (vị trí tự lưu). Nếu chạm bị xoay 90° so với hình, đổi

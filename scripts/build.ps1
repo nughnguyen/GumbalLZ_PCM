@@ -113,6 +113,23 @@ try {
     Copy-Item -LiteralPath 'third_party/libusb-win32/COPYING_LGPL.txt' -Destination (Join-Path $licenseDirectory 'libusb0.txt') -Force
     Copy-Item -LiteralPath 'bridge/LICENSE' -Destination (Join-Path $licenseDirectory 'iUsbBridge-recipe-LICENSE.txt') -Force
 
+    # Bo nhan AirPlay UxPlay portable (fetch-binaries da tai + kiem hash):
+    # app khoi chay airplay/uxplay-windows.exe o che do AirPlay (Wi-Fi).
+    $uxplaySource = Join-Path $root 'build/downloads/uxplay-windows-2.0.0.1736'
+    $airplayDirectory = Join-Path $OutputDirectory 'airplay'
+    if (!(Test-Path -LiteralPath (Join-Path $uxplaySource 'uxplay-windows.exe') -PathType Leaf)) {
+        throw 'Thiếu bộ nhận AirPlay UxPlay (build/downloads/uxplay-windows-2.0.0.1736). Chạy lại build để fetch-binaries tải.'
+    }
+    if (Test-Path -LiteralPath $airplayDirectory) {
+        Remove-Item -LiteralPath $airplayDirectory -Recurse -Force
+    }
+    Copy-Item -LiteralPath $uxplaySource -Destination $airplayDirectory -Recurse -Force
+    if (!(Test-Path -LiteralPath (Join-Path $airplayDirectory 'LICENSE.rtf') -PathType Leaf)) {
+        throw 'Thiếu LICENSE.rtf của UxPlay trong artifact.'
+    }
+    Copy-Item -LiteralPath (Join-Path $airplayDirectory 'LICENSE.rtf') `
+        -Destination (Join-Path $licenseDirectory 'UxPlay-LICENSE.rtf') -Force
+
     Write-Host ''
     Write-Host "XONG. Chạy file này: $(Join-Path $OutputDirectory 'GumballZ-iPhone-FF.exe')"
 }

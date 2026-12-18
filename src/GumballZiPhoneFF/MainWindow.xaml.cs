@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using GumballZ.IPhoneFF.AirPlay;
 using GumballZ.IPhoneFF.Keymap;
 using GumballZ.IPhoneFF.Native;
 using GumballZ.IPhoneFF.Touch;
@@ -50,6 +51,10 @@ public partial class MainWindow : Window
     // interface trong lúc core đang chuyển cấu hình USB sang QuickTime làm
     // thiết bị không transition được (lỗi -2102 trên máy thật 17/12).
     private string? _pendingBridgeDeviceId;
+    // --- Chế độ AirPlay (UxPlay): cửa sổ hình riêng, keymap qua global hook ---
+    private readonly AirPlayReceiver _airPlay = new();
+    private readonly GlobalInputHook _globalHook = new();
+    private bool _airPlayActive;
     private WindowState _previousWindowState;
     private DriverWindow? _driverWindow;
 
@@ -91,6 +96,30 @@ public partial class MainWindow : Window
             KeymapButton.IsEnabled = ready;
             if (!ready) SetMouseLocked(false);
         });
+        // Global hook cho AirPlay: F8/Esc + input chơi khi cửa sổ
+        // uxplay-windows đang focus/toàn màn hình. Callback hook chạy trên
+        // thread UI (cài hook từ UI thread) nên gọi thẳng engine được.
+        _globalHook.ToggleLockRequested += () =>
+        {
+            if (_airPlayActive && _bridge.IsReady) SetMouseLocked(!_mouseLocked);
+        };
+        _globalHook.UnlockRequested += () => SetMouseLocked(false);
+        _globalHook.KeyDown += (key, repeat) => _engine.KeyDown(key, repeat);
+        _globalHook.KeyUp += key => _engine.KeyUp(key);
+        _globalHook.MouseButtonDown += left => _engine.MouseButtonDown(left);
+        _globalHook.MouseButtonUp += left => _engine.MouseButtonUp(left);
+        _globalHook.MouseDelta += (dx, dy) => _engine.MouseDelta(dx, dy);
+        _airPlay.Exited += code => Dispatcher.Invoke(() =>
+        {
+            if (!_airPlayActive || _closing) return;
+            _airPlayActive = false;
+            SetMouseLocked(false);
+            _globalHook.Uninstall();
+            ShowIdle("Bộ nhận AirPlay đã đóng",
+                $"uxplay-windows thoát với mã {code}. Bấm Bắt đầu chiếu để mở lại, " +
+                "hoặc xem log qua nút \"Mở log\".");
+            UpdateButtons();
+        });
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         _timer.Tick += PollCapture;
         Loaded += (_, _) => Run(RefreshDevicesAsync);
@@ -101,7 +130,7 @@ public partial class MainWindow : Window
 
     private void Settings_Click(object sender, RoutedEventArgs e)
     {
-        if (_session != 0 || _busy || _closing) return;
+        if (_session != 0 || _airPlayActive || _busy || _closing) return;
         if (_driverWindow is not null)
         {
             if (_driverWindow.WindowState == WindowState.Minimized)
@@ -122,16 +151,67 @@ public partial class MainWindow : Window
         UpdateButtons();
     }
 
+    private bool IsAirPlayMode =>
+        ModeCombo.SelectedItem is ComboBoxItem { Tag: "airplay" };
+
+    private void Mode_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_uiReady) return;
+        AppLog.Write("mode", IsAirPlayMode ? "airplay" : "usb");
+        UpdateButtons();
+    }
+
     private void Capture_Click(object sender, RoutedEventArgs e)
     {
-        if (_session != 0)
+        if (_airPlayActive)
+        {
+            Run(StopAirPlayAsync);
+        }
+        else if (_session != 0)
         {
             Run(DisconnectAsync);
+        }
+        else if (IsAirPlayMode)
+        {
+            Run(StartAirPlayAsync);
         }
         else if (Devices.SelectedItem is Device device)
         {
             Run(() => StartCaptureAsync(device));
         }
+    }
+
+    private async Task StartAirPlayAsync()
+    {
+        AppLog.Write("airplay-capture-start", "user requested");
+        await Task.Run(_airPlay.Start);
+        _airPlayActive = true;
+        _globalHook.Install();
+        ShowIdle("Đang chờ AirPlay",
+            "Trên iPhone: mở Trung tâm điều khiển → Phản chiếu màn hình → " +
+            $"chọn \"{AirPlayReceiver.ServerName}\". iPhone và PC phải cùng mạng Wi-Fi. " +
+            "Hình hiện ở cửa sổ riêng của bộ nhận AirPlay; cắm cáp USB để dùng chạm/keymap. " +
+            "Windows hỏi quyền mạng (Firewall) thì chọn Allow/Cho phép. " +
+            "Lần đầu bộ nhận có thể xin quyền quản trị để cài dịch vụ Bonjour/mDNS.");
+        // Chạm vẫn qua cáp USB: nối bridge ngay, không chờ hình AirPlay.
+        var udid = (Devices.SelectedItem as Device)?.Id;
+        AppLog.Write("bridge-start", $"airplay device={AppLog.MaskId(udid)}");
+        _bridge.Start(udid);
+        UpdateButtons();
+    }
+
+    private async Task StopAirPlayAsync()
+    {
+        AppLog.Write("airplay-capture-stop", "user requested");
+        _airPlayActive = false;
+        SetMouseLocked(false);
+        _engine.ReleaseAll();
+        _globalHook.Uninstall();
+        _bridge.Stop();
+        await Task.Run(_airPlay.Stop);
+        ShowIdle("Đã ngắt AirPlay",
+            "Bấm Bắt đầu chiếu để mở lại bộ nhận AirPlay, hoặc đổi chế độ chiếu sang USB QuickTime.");
+        UpdateButtons();
     }
 
     private async Task DisconnectAsync()
@@ -445,11 +525,13 @@ public partial class MainWindow : Window
     private void UpdateButtons()
     {
         var ready = !_busy && !_closing;
-        CaptureButton.Content = _session == 0 ? "Bắt đầu chiếu" : "Ngắt chiếu";
+        var capturing = _session != 0 || _airPlayActive;
+        CaptureButton.Content = capturing ? "Ngắt chiếu" : "Bắt đầu chiếu";
         CaptureButton.IsEnabled = ready && _driverWindow is null &&
-            (_session != 0 || Devices.SelectedItem is Device);
-        RefreshButton.IsEnabled = Devices.IsEnabled = ready && _session == 0;
-        SettingsButton.IsEnabled = ready && _session == 0;
+            (capturing || IsAirPlayMode || Devices.SelectedItem is Device);
+        RefreshButton.IsEnabled = Devices.IsEnabled = ready && !capturing;
+        ModeCombo.IsEnabled = ready && !capturing;
+        SettingsButton.IsEnabled = ready && !capturing;
     }
 
     private void ShowIdle(string title, string? detail = null)
@@ -468,6 +550,9 @@ public partial class MainWindow : Window
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.System && e.SystemKey == Key.F4) return;
+        // AirPlay: global hook đã xử lý F8/Esc/input chơi ở mọi focus,
+        // tránh engine nhận phím hai lần khi cửa sổ này đang focus.
+        if (_airPlayActive && e.Key != Key.F11) return;
         var key = e.Key switch
         {
             Key.ImeProcessed => e.ImeProcessedKey,
@@ -514,6 +599,9 @@ public partial class MainWindow : Window
 
     private void Window_Deactivated(object? sender, EventArgs e)
     {
+        // AirPlay: focus chuyển sang cửa sổ uxplay-windows là bình thường
+        // khi chơi, global hook giữ khóa chuột; không nhả chạm ở đây.
+        if (_airPlayActive) return;
         // Mất focus: nhả hết chạm để nhân vật không kẹt phím/chạm.
         if (_mouseLocked) SetMouseLocked(false);
         _engine.ReleaseAll();
@@ -538,8 +626,10 @@ public partial class MainWindow : Window
         _closing = true;
         AppLog.Write("app-exit", "window closing");
         CancelPendingBridge("app-closing");
+        _airPlayActive = false;
         SetMouseLocked(false);
         _engine.ReleaseAll();
+        _globalHook.Uninstall();
         _bridge.Stop();
         _timer.Stop();
         UpdateButtons();
@@ -549,6 +639,7 @@ public partial class MainWindow : Window
         try
         {
             await _operation;
+            await Task.Run(_airPlay.Stop);
             await ReleaseSessionAsync();
         }
         finally
@@ -606,14 +697,25 @@ public partial class MainWindow : Window
         {
             _calibrating = false;
             MarkerCanvas.Visibility = Visibility.Collapsed;
-            Overlay.Focus();
-            Mouse.Capture(Overlay);
-            Overlay.Cursor = Cursors.None;
-            RecenterCursor();
+            if (_airPlayActive)
+            {
+                // Hình ở cửa sổ uxplay-windows: global hook nuốt input và
+                // đưa con trỏ về tâm màn hình, không capture overlay.
+                _globalHook.IsLocked = true;
+                _globalHook.RecenterCursor();
+            }
+            else
+            {
+                Overlay.Focus();
+                Mouse.Capture(Overlay);
+                Overlay.Cursor = Cursors.None;
+                RecenterCursor();
+            }
             TouchStatus.Text = "Chạm: đang khóa chuột. WASD di chuyển, chuột ngắm, Esc nhả chuột.";
         }
         else
         {
+            _globalHook.IsLocked = false;
             _engine.ReleaseAll();
             Mouse.Capture(null);
             Overlay.Cursor = Cursors.Arrow;
