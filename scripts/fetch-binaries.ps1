@@ -49,19 +49,40 @@ function Get-PinnedFile([string]$Url, [string]$FileName, [string]$Sha256,
     # file that, hash khop ban ghim. Uu tien curl.exe co san tren Windows
     # 10/11 va runner Actions, du phong Invoke-WebRequest voi UA curl.
     $curlExe = Get-Command 'curl.exe' -ErrorAction SilentlyContinue
-    try {
-        if ($curlExe) {
-            & $curlExe.Source -L --fail --retry 3 -A 'curl/8.5.0' -o $dest $Url
-            if ($LASTEXITCODE) { throw "curl.exe thoat ma $LASTEXITCODE" }
+    # Tai file lon (UxPlay 113 MB) tren runner hay dut giua chung: curl
+    # retry moi loi + gioi han toc do toi thieu de phat hien ket, that bai
+    # thi thu lai bang Invoke-WebRequest truoc khi bo cuoc. Log kich thuoc
+    # file tai ve de nhin log Actions biet dut o dau.
+    $downloadErrors = @()
+    $downloaded = $false
+    if ($curlExe) {
+        & $curlExe.Source -L --fail --retry 5 --retry-all-errors `
+            --retry-delay 5 --connect-timeout 30 `
+            --speed-limit 10240 --speed-time 60 `
+            -A 'curl/8.5.0' -o $dest $Url
+        if (!$LASTEXITCODE -and (Test-Path -LiteralPath $dest -PathType Leaf)) {
+            $downloaded = $true
         }
         else {
-            Invoke-WebRequest -Uri $Url -OutFile $dest -UseBasicParsing `
-                -UserAgent 'curl/8.5.0'
+            $downloadErrors += "curl.exe thoat ma $LASTEXITCODE"
+            Write-Host "  curl tai $FileName that bai (ma $LASTEXITCODE), thu Invoke-WebRequest."
+            Remove-Item -LiteralPath $dest -Force -ErrorAction SilentlyContinue
         }
     }
-    catch {
-        throw "Khong tai duoc $Url ($($_.Exception.Message)). Kiem tra mang roi build lai."
+    if (!$downloaded) {
+        try {
+            Invoke-WebRequest -Uri $Url -OutFile $dest -UseBasicParsing `
+                -UserAgent 'curl/8.5.0' -TimeoutSec 600
+            $downloaded = $true
+        }
+        catch {
+            $downloadErrors += "Invoke-WebRequest: $($_.Exception.Message)"
+        }
     }
+    if (!$downloaded) {
+        throw "Khong tai duoc $Url ($($downloadErrors -join ' | ')). Kiem tra mang roi build lai."
+    }
+    Write-Host "  Da tai $FileName`: $((Get-Item -LiteralPath $dest).Length) byte"
     $actual = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
     if ($actual -ne $Sha256) {
         if ($PayloadVerifiedDownstream) {
@@ -207,6 +228,11 @@ try {
     # nen/kiem hash UxPlay chi CANH BAO, khong bao gio lam gay build.
     # App tu bao thieu bo nhan khi user bam che do AirPlay ma khong co
     # airplay/uxplay-windows.exe (AirPlayReceiver.Start).
+    # Thu toi da 2 luot (luot 2 xoa cache tai lai tu dau) vi artifact
+    # build #17/#18 thieu AirPlay do loi tai bi nuot canh bao.
+    $uxplayDone = $false
+    foreach ($uxplayAttempt in 1..2) {
+    if ($uxplayDone) { break }
     try {
     # Ban beta3 moi nhat chi co asset arm64; ban on dinh 2.0.0.1736 co
     # portable zip x64 (uxplay-windows.exe Qt6 + GStreamer + mDNSResponder,
@@ -309,10 +335,16 @@ try {
     Remove-Item -LiteralPath (Join-Path $uxplayExtract 'compile_commands.json') `
         -Force -ErrorAction SilentlyContinue
     Write-Host '  UxPlay portable 2.0.0.1736 (uxplay-windows, GPLv3) OK'
+    $uxplayDone = $true
     }
     catch {
-        Write-Host "  CANH BAO: khong chuan bi duoc AirPlay UxPlay: $($_.Exception.Message)"
-        Write-Host '  Build van tiep tuc (USB QuickTime la che do chinh); che do AirPlay se bao thieu bo nhan.'
+        Write-Host "  CANH BAO: luot $uxplayAttempt chuan bi AirPlay UxPlay that bai: $($_.Exception.Message)"
+        Remove-Item -LiteralPath (Join-Path $cacheDir 'uxplay-windows-2.0.0.1736.zip') `
+            -Force -ErrorAction SilentlyContinue
+        if ($uxplayAttempt -eq 2) {
+            Write-Host '  Build van tiep tuc (USB QuickTime la che do chinh); che do AirPlay se bao thieu bo nhan.'
+        }
+    }
     }
 
     # --- Icon GumballZ: sinh bang Python thuan, khong commit file .ico ---

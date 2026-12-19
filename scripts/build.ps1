@@ -144,9 +144,14 @@ try {
         Remove-Item -LiteralPath $airplayDirectory -Recurse -Force
     }
     Copy-Item -LiteralPath $uxplaySource -Destination $airplayDirectory -Recurse -Force
-    if (!(Test-Path -LiteralPath (Join-Path $airplayDirectory 'LICENSE.rtf') -PathType Leaf)) {
-        throw 'Thieu LICENSE.rtf cua UxPlay trong artifact.'
+    foreach ($required in @('uxplay-windows.exe', 'mDNSResponder.exe', 'LICENSE.rtf')) {
+        if (!(Test-Path -LiteralPath (Join-Path $airplayDirectory $required) -PathType Leaf)) {
+            throw "Thieu $required cua UxPlay trong artifact."
+        }
     }
+    $airplayFiles = Get-ChildItem -LiteralPath $airplayDirectory -Recurse -File
+    $airplayBytes = ($airplayFiles | Measure-Object Length -Sum).Sum
+    Write-Host "  AirPlay UxPlay trong artifact: $($airplayFiles.Count) file, $airplayBytes byte"
     Copy-Item -LiteralPath (Join-Path $airplayDirectory 'LICENSE.rtf') `
         -Destination (Join-Path $licenseDirectory 'UxPlay-LICENSE.rtf') -Force
     }

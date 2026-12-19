@@ -10,7 +10,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <RootNamespace>GumballZ.IPhoneFF</RootNamespace>
     <AssemblyName>GumballZ-iPhone-FF</AssemblyName>
-    <Version>0.3.4</Version>
+    <Version>0.3.5</Version>
     <AssemblyTitle>GumballZ iPhone FF</AssemblyTitle>
     <Product>GumballZ iPhone FF</Product>
     <Authors>Nguyễn Quốc Hưng (GumballZ)</Authors>
